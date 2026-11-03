@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { Input, Select, InputNumber } from "antd";
 import { PlusOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useFormContext } from "react-hook-form";
@@ -13,6 +13,9 @@ import TextAreaField from "@/common/form/TextAreaField";
 import SelectField from "@/common/form/SelectField";
 import SelectApiField from "@/common/form/SelectApiField";
 import ButtonField from "@/common/basic/ButtonField";
+import DynamicFields from "@/common/dynamic/DynamicFields";
+import { useFetch } from "@/hooks/useFetch";
+import api from "@/common/utils/api";
 import {
   LeadSchema,
   DebtItem,
@@ -33,7 +36,13 @@ export default function LeadDetails({
   debts,
   setDebts,
 }: LeadDetailsProps) {
-  const { control, setValue } = useFormContext<LeadSchema>();
+  const methods = useFormContext<LeadSchema>();
+  const { control, setValue } = methods;
+
+  const { data: tagResponse } = useFetch<{ data: any[] }>({
+    client: api.get,
+    url: "/api/v1/lead-tags/active",
+  });
 
   const handleAddLoan = () => {
     const updated = [
@@ -405,7 +414,20 @@ export default function LeadDetails({
         </div>
       </div>
 
-      {/* Section 4: Assignment */}
+      {/* Section 4: Dynamic Custom Tags */}
+      {Boolean(tagResponse?.data?.length) && (
+        <div className="border-t border-border pt-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-base font-bold text-text-primary">Custom Lead Tags</h3>
+            <span className="text-xs text-text-secondary bg-slate-100 dark:bg-zinc-800 px-2.5 py-0.5 rounded-full font-medium">
+              Configured Fields
+            </span>
+          </div>
+          <DynamicFields rows={tagResponse!.data} methods={methods} useWindowScroll={true} />
+        </div>
+      )}
+
+      {/* Section 5: Assignment */}
       <div className="border-t border-border pt-6">
         <h3 className="text-base font-bold text-text-primary mb-4">Assignment</h3>
         <div className="w-full">

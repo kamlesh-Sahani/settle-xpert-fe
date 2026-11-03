@@ -40,6 +40,7 @@ export const leadSchema = z.object({
     discussionNotes: z.string().optional().or(z.literal("")),
     rawChat: z.string().optional().or(z.literal("")),
   }).optional(),
+  customTags: z.record(z.string(), z.any()).optional().default({}),
 });
 
 export type LeadSchema = z.infer<typeof leadSchema>;
@@ -91,6 +92,7 @@ export const leadDefaultValues: LeadSchema = {
     discussionNotes: "",
     rawChat: "",
   },
+  customTags: {},
 };
 
 export function useLeadForm(defaultValues = leadDefaultValues) {
@@ -102,27 +104,27 @@ export function useLeadForm(defaultValues = leadDefaultValues) {
 
 /* ── 3. Options Constants ───────────────────────────────────────── */
 export const serviceOptions = [
-  { key: "Credit Card Debt Assistance", value: "Credit Card Debt Assistance", label: "Credit Card Debt Assistance" },
-  { key: "Personal Loan Assistance", value: "Personal Loan Assistance", label: "Personal Loan Assistance" },
-  { key: "Business Loan Restructuring", value: "Business Loan Restructuring", label: "Business Loan Restructuring" },
-  { key: "Multiple Loans Consolidation", value: "Multiple Loans Consolidation", label: "Multiple Loans Consolidation" },
-  { key: "Recovery Harassment Protection", value: "Recovery Harassment Protection", label: "Recovery Harassment Protection" },
-  { key: "General Debt Counseling", value: "General Debt Counseling", label: "General Debt Counseling" },
+  { key: "Credit Card Debt Assistance", value: "Credit Card Debt Assistance" },
+  { key: "Personal Loan Assistance", value: "Personal Loan Assistance" },
+  { key: "Business Loan Restructuring", value: "Business Loan Restructuring" },
+  { key: "Multiple Loans Consolidation", value: "Multiple Loans Consolidation" },
+  { key: "Recovery Harassment Protection", value: "Recovery Harassment Protection" },
+  { key: "General Debt Counseling", value: "General Debt Counseling" },
 ];
 
 export const sourceOptions = [
-  { key: "Manual Entry", value: "Manual Entry", label: "Manual Entry" },
-  { key: "Website Form", value: "Website Form", label: "Website Form" },
-  { key: "Facebook Ad", value: "Facebook Ad", label: "Facebook Ad" },
-  { key: "Google Ad", value: "Google Ad", label: "Google Ad" },
-  { key: "Referral", value: "Referral", label: "Referral" },
-  { key: "Cold Call", value: "Cold Call", label: "Cold Call" },
+  { key: "Manual Entry", value: "Manual Entry" },
+  { key: "Website Form", value: "Website Form" },
+  { key: "Facebook Ad", value: "Facebook Ad" },
+  { key: "Google Ad", value: "Google Ad" },
+  { key: "Referral", value: "Referral" },
+  { key: "Cold Call", value: "Cold Call" },
 ];
 
 export const priorityOptions = [
-  { key: "HIGH", label: "High", value: "HIGH" },
-  { key: "NORMAL", label: "Normal", value: "NORMAL" },
-  { key: "LOW", label: "Low", value: "LOW" },
+  { key: "HIGH", value: "High" },
+  { key: "NORMAL", value: "Normal" },
+  { key: "LOW", value: "Low" },
 ];
 
 export const loanTypeOptions = [
@@ -210,9 +212,14 @@ export function buildLeadPayload(values: LeadSchema, debts: DebtItem[]) {
     ? debts.reduce((sum, d) => sum + Number(d.outstandingAmount || 0), 0)
     : Number(values.outstandingAmount || values.totalDebtAmount) || 0;
 
+  const customTagsList = Object.entries(values.customTags || {})
+    .filter(([_, val]) => val !== undefined && val !== null && val !== "")
+    .map(([name, value]) => ({ name, value }));
+
   return {
     ...values,
     debts,
+    customTags: customTagsList,
     totalDebtAmount: calculatedDebt,
     outstandingAmount: calculatedDebt,
     initialEnquiry: values.initialEnquiry || values.conversation?.discussionNotes || values.conversation?.rawChat || "",
@@ -244,6 +251,11 @@ export function mapLeadDataToForm(leadData: any, fetchedDebts: DebtItem[]): Lead
     currentEmiAmount: leadData.financialAssessment?.totalMonthlyEmi || 0,
     debts: fetchedDebts,
     assignedTo: leadData.assignedTo || "",
+    customTags: (leadData.customTags || []).reduce((acc: any, item: any) => {
+      const tagIden = item?.name || item?.key;
+      if (tagIden) acc[tagIden] = item.value;
+      return acc;
+    }, {}),
     conversation: {
       callStartTime: "",
       callEndTime: "",

@@ -9,7 +9,7 @@ import DynamicSideBar from "@/common/dynamic/DynamicSideBar";
 import InputField from "@/common/form/InputField";
 import TextAreaField from "@/common/form/TextAreaField";
 import SwitchField from "@/common/form/SwitchField";
-import MultiSelectField from "@/common/form/MultiSelectField";
+import SelectField from "@/common/form/SelectField";
 import TimePickerField from "@/common/form/TimePickerField";
 import ButtonField from "@/common/basic/ButtonField";
 import LabelField from "@/common/form/LabelField";
@@ -31,13 +31,13 @@ import { usePermission } from "@/components/auth/PermissionGuard";
 /*  Role Detail Tab Form Component                                    */
 /* ------------------------------------------------------------------ */
 const DAY_OPTIONS = [
-    { key: "1", label: "Monday", value: "1" },
-    { key: "2", label: "Tuesday", value: "2" },
-    { key: "3", label: "Wednesday", value: "3" },
-    { key: "4", label: "Thursday", value: "4" },
-    { key: "5", label: "Friday", value: "5" },
-    { key: "6", label: "Saturday", value: "6" },
-    { key: "0", label: "Sunday", value: "0" },
+    { key: "1", value: "Monday" },
+    { key: "2", value: "Tuesday" },
+    { key: "3", value: "Wednesday" },
+    { key: "4", value: "Thursday" },
+    { key: "5", value: "Friday" },
+    { key: "6", value: "Saturday" },
+    { key: "0", value: "Sunday" },
 ];
 
 interface RoleDetailTabProps {
@@ -296,11 +296,12 @@ function RoleDetailTab({ roleId, isEditing, onCancel, onRoleUpdated }: RoleDetai
 
                                     <div className="flex flex-col">
                                         <LabelField>Allowed Working Days</LabelField>
-                                        <MultiSelectField
+                                        <SelectField
                                             id="workingHours.days"
                                             control={control as any}
                                             placeholder="Select working days"
                                             options={DAY_OPTIONS}
+                                            mode="multiple"
                                         />
                                     </div>
                                 </div>

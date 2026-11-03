@@ -2,12 +2,11 @@ import { lazy, memo, useMemo } from "react";
 import { useWatch } from "react-hook-form";
 import { Row, Col, Tooltip } from "antd";
 import { BsQuestionCircle } from "react-icons/bs";
-import { Virtuoso } from "react-virtuoso";
 import { FieldConfig } from "@/types/formField.types";
 import { isArray, isNotEmptyArray, isString } from "@/common/utils/main.utils";
 import NotFundField from "../form/NotFundField";
 
-const fields: Record<string, any> = {
+export const fields: Record<string, any> = {
   "select": lazy(() => import("../form/SelectField")),
   "heading": lazy(() => import("../form/TextField")),
   "paragraph": lazy(() => import("../form/TextField")),
@@ -20,10 +19,7 @@ const fields: Record<string, any> = {
   "password": lazy(() => import("../form/PasswordField")),
   "number": lazy(() => import("../form/NumberField")),
   "textarea": lazy(() => import("../form/TextAreaField")),
-  "richtext": lazy(() => import("../form/RichTextField")),
-  "multiselect": lazy(() => import("../form/MultiSelectField")),
   "country": lazy(() => import("../form/CountryField")),
-  "autocomplete": lazy(() => import("../form/AutocompleteField")),
   "radio": lazy(() => import("../form/RadioField")),
   "checkbox": lazy(() => import("../form/CheckboxField")),
   "toggle": lazy(() => import("../form/SwitchField")),
@@ -36,16 +32,16 @@ const fields: Record<string, any> = {
   "slider": lazy(() => import("../form/SliderField")),
   "color": lazy(() => import("../form/ColorPickerField")),
   "cascader": lazy(() => import("../form/CascaderField")),
-  "treeselect": lazy(() => import("../form/TreeSelectField")),
   "daterange": lazy(() => import("../form/DateRangeField")),
   "timerange": lazy(() => import("../form/TimeRangeField")),
   "hidden": lazy(() => import("../form/HiddenField")),
   "chart": lazy(() => import("../dynamic/DynamicChartField")),
 };
-type RowType = FieldConfig[];
-interface DynamicFieldsProps {
-  rows: RowType[];
+export interface DynamicFieldsProps {
+  rows: FieldConfig[];
   methods: any;
+  useWindowScroll?: boolean;
+  style?: React.CSSProperties;
 }
 const textTypes = new Set(['heading', 'paragraph', 'textField']);
 
@@ -65,7 +61,7 @@ const evaluateConditions = (
         return value !== condition.value;
       case "contains":
         if (isArray(value)) return value.includes(condition.value);
-        if (isString(value))
+      if (isString(value))
           return value.includes(String(condition.value));
         return false;
       case "gt":
@@ -79,17 +75,15 @@ const evaluateConditions = (
 };
 
 
-const DynamicFields: React.FC<DynamicFieldsProps> = ({ rows, methods }) => {
+const DynamicFields: React.FC<DynamicFieldsProps> = ({ rows, methods, style }) => {
   if (!isNotEmptyArray(rows)) return null;
+
   return (
-    <Virtuoso
-      style={{ height: "100%" }}
-      data={rows}
-      totalCount={rows.length}
-      itemContent={(_, row) => {
-        return <FormRow row={row} control={methods.control} />;
-      }}
-    />
+    <Row gutter={[24, 0]} style={style}>
+      {rows.map((field: FieldConfig) => (
+        <SingleField key={field.id} config={field} control={methods.control} />
+      ))}
+    </Row>
   );
 };
 
@@ -122,6 +116,7 @@ const SingleField = memo(function SingleField({ config, control }: { config: Fie
   if (!isVisible) return null;
 
   const Field = fields[config?.type] || NotFundField;
+  const { mongoId, status, createdAt, updatedAt, deletedAt, ...fieldProps } = config as any;
   return (
     <Col span={config?.span || 24} offset={config?.offset || 0} className="mb-4">
       {
@@ -143,19 +138,7 @@ const SingleField = memo(function SingleField({ config, control }: { config: Fie
           </label>
         )
       }
-      <Field {...config} control={control} />
+      <Field {...fieldProps} control={control} />
     </Col>
-  );
-});
-
-const FormRow = memo(function FormRow({ row, control }: { row: RowType; control: any }) {
-  if (!isNotEmptyArray(row)) return null;
-
-  return (
-    <Row gutter={[24, 0]} style={{ marginTop: "0px" }}>
-      {row.map((field) => (
-        <SingleField key={field.id} config={field} control={control} />
-      ))}
-    </Row>
   );
 });

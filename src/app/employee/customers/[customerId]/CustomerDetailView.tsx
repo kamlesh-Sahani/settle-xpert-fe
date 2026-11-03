@@ -84,6 +84,7 @@ interface CustomerData {
   financialAssessment?: FinancialAssessment;
   loans?: LoanSettlementItem[];
   debts?: { lender: string; loanType: string; outstandingAmount: number; monthlyEmi: number }[];
+  customTags?: { key: string; value: any; name?: string }[];
   assignedTo?: string;
   assignedToName?: string;
   assignedTeam?: string;
@@ -147,7 +148,7 @@ export default function CustomerDetailView({ customerId }: { customerId?: string
           message={error || "We could not find the requested customer record."}
           onRetry={refetch}
           action={
-            <ButtonField onClick={() => router.push("/customers")}>
+            <ButtonField onClick={() => router.push("/employee/customers")}>
               Back to Customers
             </ButtonField>
           }
@@ -247,7 +248,7 @@ export default function CustomerDetailView({ customerId }: { customerId?: string
       <ButtonField
         type="primary"
         icon={<ArrowLeftOutlined className="text-xs" />}
-        onClick={() => router.push("/customers")}
+        onClick={() => router.push("/employee/customers")}
         className="h-[38px] text-xs font-semibold rounded-lg px-4 flex items-center gap-1.5 shadow-2xs"
       >
         All Customers
@@ -560,6 +561,29 @@ export default function CustomerDetailView({ customerId }: { customerId?: string
               )}
             </div>
           </div>
+
+          {/* Custom Lead Tags */}
+          {cust.customTags && cust.customTags.length > 0 && (
+            <div className="border border-slate-200/80 rounded-xl p-5 bg-white space-y-3">
+              <h4 className="text-xs font-semibold text-slate-700 uppercase tracking-wider pb-2 border-b border-slate-100 m-0">
+                Custom Lead Tags
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs pt-1">
+                {cust.customTags.map((tag, idx) => (
+                  <div key={idx} className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                    <span className="text-slate-500 block mb-0.5 capitalize">{tag.name || tag.key || "Field"}</span>
+                    <span className="font-semibold text-slate-900 break-words">
+                      {Array.isArray(tag.value)
+                        ? tag.value.join(", ")
+                        : typeof tag.value === "boolean"
+                        ? tag.value ? "Yes" : "No"
+                        : String(tag.value ?? "-")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       ),
     },
