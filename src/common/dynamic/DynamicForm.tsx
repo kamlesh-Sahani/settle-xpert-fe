@@ -540,7 +540,7 @@ const DynamicForm = ({ apiUrl, method, options }: dynamicFormPropsType) => {
           id: "f26",
           span: 6,
           offset: 1,
-          type: "treeselect",
+          type: "select",
           label: "Tree Select",
           options: [
             {
@@ -1086,7 +1086,7 @@ const DynamicForm = ({ apiUrl, method, options }: dynamicFormPropsType) => {
   return (
     <FormProvider {...methods}>
       <form onSubmit={handleFormSubmit} className="w-full bg-secondary h-full p-4 flex flex-col gap-4">
-        <DynamicFields rows={formSchema?.rows as any} methods={methods} />
+        <DynamicFields rows={(formSchema?.rows as any)?.flat()} methods={methods} />
 
         <div className="flex justify-end mt-4 px-8 pb-8">
           <ButtonField htmlType="submit" className="bg-primary text-white px-8 py-2 rounded-md font-bold hover:bg-primary-hover">

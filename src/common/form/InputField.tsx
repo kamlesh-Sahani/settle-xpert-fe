@@ -22,7 +22,33 @@ export interface InputFieldProps extends Omit<Partial<FieldConfig>, 'type'> {
 }
 
 export default function InputField(props: InputFieldProps) {
-  const { placeholder, disabled, onChange, type: _type, className, id, name, control, rules, autoComplete, ...rest } = props;
+  const {
+    placeholder,
+    disabled,
+    onChange,
+    type: _type,
+    className,
+    id,
+    name,
+    control,
+    rules,
+    autoComplete,
+    label,
+    span,
+    options,
+    required,
+    defaultValue,
+    conditions,
+    tooltip,
+    helpText,
+    validation,
+    mongoId,
+    status,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    ...rest
+  } = props as any;
 
   return (
     <Controller
