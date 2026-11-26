@@ -40,7 +40,7 @@ const DEFAULT_CRM_FIELDS: FieldDefinition[] = [
   { key: "currentEmiAmount", label: "Total Monthly EMI", required: false },
   { key: "city", label: "City", required: false },
   { key: "state", label: "State", required: false },
-  { key: "serviceRequired", label: "Service Required", required: false },
+  { key: "serviceType", label: "Service Type", required: false },
   { key: "qualificationNotes", label: "Qualification Notes", required: false },
 ];
 
@@ -56,7 +56,7 @@ interface ValidatedLead {
   fullName: string;
   phone: string;
   email: string;
-  serviceRequired: string;
+  serviceType: string;
   source: string;
   city: string;
   state: string;
@@ -316,7 +316,7 @@ export default function BulkLeadImportModal({
         fullName: l.fullName,
         phone: l.phone,
         email: l.email,
-        serviceRequired: l.serviceRequired,
+        serviceType: l.serviceType,
         source: defaultSource,
         city: l.city,
         state: l.state,

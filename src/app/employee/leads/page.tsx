@@ -1,21 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import DynamicHeader from "@/common/dynamic/DynamicHeader";
 import DynamicTable from "@/common/dynamic/DynamicTable/DynamicTable";
 import ButtonField from "@/common/basic/ButtonField";
 import { PlusOutlined, UploadOutlined } from "@ant-design/icons";
+import { usePermission } from "@/components/auth/PermissionGuard";
 import BulkLeadImportModal from "./components/BulkLeadImportModal";
+import CreateLeadModal from "./components/CreateLeadModal";
 
 const filterKey = "leads-list";
 
 export default function LeadsPage() {
-  const router = useRouter();
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const canCreateLead = usePermission("lead:create");
 
-  const rightSection = (
+  const rightSection = canCreateLead ? (
     <div className="flex items-center gap-2.5">
       <ButtonField
         type="default"
@@ -28,13 +30,13 @@ export default function LeadsPage() {
       <ButtonField
         type="primary"
         icon={<PlusOutlined />}
-        onClick={() => router.push("/employee/leads/create")}
+        onClick={() => setIsCreateModalOpen(true)}
         className="bg-primary text-white hover:bg-primary-hover font-medium px-4 text-xs h-9"
       >
         Add Lead
       </ButtonField>
     </div>
-  );
+  ) : undefined;
 
   return (
     <div className="flex flex-col h-full bg-background w-full">
@@ -58,6 +60,13 @@ export default function LeadsPage() {
           }}
         />
       </div>
+
+      {/* Create Lead Modal */}
+      <CreateLeadModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        onSuccess={() => setRefreshTrigger((prev) => prev + 1)}
+      />
 
       {/* Bulk Lead Import Modal */}
       <BulkLeadImportModal

@@ -1,98 +1,95 @@
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import dayjs from "dayjs";
 
 /* ── 1. Schema & Types ─────────────────────────────────────────── */
 export const leadSchema = z.object({
-  fullName: z.string().min(2, "Full name is required"),
-  phone: z.string().min(8, "Phone number is required"),
-  alternatePhone: z.string().optional().or(z.literal("")),
-  email: z.string().email("Invalid email address").optional().or(z.literal("")),
-  dob: z.string().optional().or(z.literal("")),
-  panCard: z.string().optional().or(z.literal("")),
-  address: z.object({
-    line1: z.string().optional().or(z.literal("")),
-    country: z.string().optional().or(z.literal("")),
-    state: z.string().optional().or(z.literal("")),
-    city: z.string().optional().or(z.literal("")),
-    zip: z.string().optional().or(z.literal("")),
-  }).optional(),
-  serviceRequired: z.string().min(1, "Service required is required"),
-  source: z.string().min(1, "Lead source is required"),
-  priority: z.enum(["LOW", "NORMAL", "HIGH"]).default("NORMAL"),
-  initialEnquiry: z.string().optional().or(z.literal("")),
-  totalDebtAmount: z.coerce.number().optional().default(0),
-  outstandingAmount: z.coerce.number().optional().default(0),
-  monthlyIncome: z.coerce.number().optional().default(0),
-  currentEmiAmount: z.coerce.number().optional().default(0),
-  debts: z.array(z.object({
-    lender: z.string(),
-    loanType: z.string(),
-    outstandingAmount: z.coerce.number(),
-    monthlyEmi: z.coerce.number().optional().default(0),
-  })).optional().default([]),
-  assignedTo: z.string().optional().or(z.literal("")),
-  conversation: z.object({
-    callStartTime: z.string().optional().or(z.literal("")),
-    callEndTime: z.string().optional().or(z.literal("")),
-    callDuration: z.string().optional().or(z.literal("")),
-    discussionNotes: z.string().optional().or(z.literal("")),
-    rawChat: z.string().optional().or(z.literal("")),
-  }).optional(),
-  customTags: z.record(z.string(), z.any()).optional().default({}),
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Full name must be at least 2 characters")
+    .max(120, "Full name must be at most 120 characters"),
+  phone: z
+    .string()
+    .trim()
+    .refine((val) => {
+      let digits = val.replace(/\D/g, "");
+      if (digits.length === 11 && digits.startsWith("0")) {
+        digits = digits.slice(1);
+      } else if (digits.length === 12 && digits.startsWith("91")) {
+        digits = digits.slice(2);
+      }
+      return digits.length === 10;
+    }, "Enter a valid 10-digit mobile number"),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email is required")
+    .email("Invalid email address")
+    .max(160, "Email must be at most 160 characters"),
+  city: z
+    .string()
+    .trim()
+    .min(1, "City is required")
+    .max(100, "City must be at most 100 characters"),
+  state: z.string().trim().max(100).nullable().optional().or(z.literal("")),
+  fullAddress: z.string().trim().max(500).nullable().optional().or(z.literal("")),
+  employmentStatus: z.enum(["EMPLOYED", "UNEMPLOYED"], {
+    message: "Employment status is required",
+  }),
+  employmentType: z
+    .string()
+    .trim()
+    .min(1, "Employment type is required")
+    .max(100, "Employment type must be at most 100 characters"),
+  totalOutstandingAmount: z.coerce
+    .number({ message: "Total outstanding amount is required" })
+    .gt(0, "Total outstanding amount must be greater than 0"),
+  monthlyIncome: z.coerce
+    .number({ message: "Monthly income is required" })
+    .gt(0, "Monthly income must be greater than 0"),
+  creditCardDue: z.coerce
+    .number({ message: "Credit card dues is required" })
+    .min(0, "Credit card dues cannot be negative"),
+  personalDue: z.coerce
+    .number({ message: "Personal loan dues is required" })
+    .min(0, "Personal loan dues cannot be negative"),
+  monthlyEmi: z.coerce.number().min(0, "Monthly EMI cannot be negative").optional().default(0),
+  currentlyPayingEmis: z.enum(["YES", "NO"]).nullable().optional().or(z.literal("")),
+  harassment: z.enum(["YES", "NO"]).nullable().optional().or(z.literal("")),
+  serviceType: z.string().trim().max(120).nullable().optional().or(z.literal("")),
+  consultingFees: z.coerce
+    .number({ message: "Service fees is required" })
+    .min(0, "Service fees cannot be negative"),
+  status: z
+    .enum(["NEW", "CALL_SCHEDULED", "INTERESTED", "NOT_INTERESTED", "CONVERTED"])
+    .default("NEW"),
+  assignedTo: z.string().nullable().optional().or(z.literal("")),
 });
 
 export type LeadSchema = z.infer<typeof leadSchema>;
-
-export interface DebtItem {
-  lender: string;
-  loanType: string;
-  outstandingAmount: number;
-  monthlyEmi: number;
-}
-
-export interface ParsedChatMessage {
-  time: string;
-  sender: string;
-  text: string;
-  isMe?: boolean;
-  isSystem?: boolean;
-}
 
 /* ── 2. Default Values & Form Hook ─────────────────────────────── */
 export const leadDefaultValues: LeadSchema = {
   fullName: "",
   phone: "",
-  alternatePhone: "",
   email: "",
-  dob: "",
-  panCard: "",
-  address: {
-    line1: "",
-    country: "IN",
-    state: "",
-    city: "",
-    zip: "",
-  },
-  serviceRequired: "Credit Card Debt Assistance",
-  source: "Manual Entry",
-  priority: "NORMAL",
-  initialEnquiry: "",
-  totalDebtAmount: 0,
-  outstandingAmount: 0,
+  city: "",
+  state: "",
+  fullAddress: "",
+  employmentStatus: "EMPLOYED",
+  employmentType: "",
+  totalOutstandingAmount: 0,
   monthlyIncome: 0,
-  currentEmiAmount: 0,
-  debts: [],
+  creditCardDue: 0,
+  personalDue: 0,
+  monthlyEmi: 0,
+  currentlyPayingEmis: "",
+  harassment: "",
+  serviceType: "",
+  consultingFees: 0,
+  status: "NEW",
   assignedTo: "",
-  conversation: {
-    callStartTime: "",
-    callEndTime: "",
-    callDuration: "",
-    discussionNotes: "",
-    rawChat: "",
-  },
-  customTags: {},
 };
 
 export function useLeadForm(defaultValues = leadDefaultValues) {
@@ -112,156 +109,94 @@ export const serviceOptions = [
   { key: "General Debt Counseling", value: "General Debt Counseling" },
 ];
 
-export const sourceOptions = [
-  { key: "Manual Entry", value: "Manual Entry" },
-  { key: "Website Form", value: "Website Form" },
-  { key: "Facebook Ad", value: "Facebook Ad" },
-  { key: "Google Ad", value: "Google Ad" },
-  { key: "Referral", value: "Referral" },
-  { key: "Cold Call", value: "Cold Call" },
+export const employmentStatusOptions = [
+  { key: "EMPLOYED", value: "Employed" },
+  { key: "UNEMPLOYED", value: "Unemployed" },
 ];
 
-export const priorityOptions = [
-  { key: "HIGH", value: "High" },
-  { key: "NORMAL", value: "Normal" },
-  { key: "LOW", value: "Low" },
+export const employmentTypeOptions = [
+  { key: "Salaried", value: "Salaried" },
+  { key: "Self-Employed", value: "Self-Employed" },
+  { key: "Business Owner", value: "Business Owner" },
+  { key: "Freelancer", value: "Freelancer" },
+  { key: "Other", value: "Other" },
 ];
 
-export const loanTypeOptions = [
-  { value: "Credit Card", label: "Credit Card" },
-  { value: "Personal Loan", label: "Personal Loan" },
-  { value: "Business Loan", label: "Business Loan" },
-  { value: "Consumer Durable", label: "Consumer Durable" },
-  { value: "Auto Loan", label: "Auto Loan" },
-  { value: "Other", label: "Other" },
+export const yesNoOptions = [
+  { key: "YES", value: "Yes" },
+  { key: "NO", value: "No" },
 ];
 
-/* ── 4. Helper & Transformation Functions ───────────────────────── */
-export function calculateDuration(startTime?: string | null, endTime?: string | null): string {
-  if (!startTime || !endTime) return "";
-  const start = dayjs(startTime);
-  const end = dayjs(endTime);
-  if (!start.isValid() || !end.isValid()) return "";
+export const leadStatusOptions = [
+  { key: "NEW", value: "New" },
+  { key: "CALL_SCHEDULED", value: "Call Scheduled" },
+  { key: "INTERESTED", value: "Interested" },
+  { key: "NOT_INTERESTED", value: "Not Interested" },
+  { key: "CONVERTED", value: "Converted" },
+];
 
-  const diffMinutes = end.diff(start, "minute");
-  if (diffMinutes < 0) return "End time before start";
-
-  const days = Math.floor(diffMinutes / (24 * 60));
-  const remainingMins = diffMinutes % (24 * 60);
-  const hours = Math.floor(remainingMins / 60);
-  const mins = remainingMins % 60;
-
-  const parts = [];
-  if (days > 0) parts.push(`${days} day${days > 1 ? "s" : ""}`);
-  if (hours > 0) parts.push(`${hours} hr${hours > 1 ? "s" : ""}`);
-  if (mins > 0 || parts.length === 0) parts.push(`${mins} min${mins !== 1 ? "s" : ""}`);
-
-  return parts.join(" ");
-}
-
-const waLineRegex = /^\[?(\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}[,\s]+[\d:APMapm\s]+)\]?\s*[-–]?\s*([^:]+):\s*(.+)$/;
-
-export function parseWhatsAppChat(raw: string): ParsedChatMessage[] {
-  if (!raw.trim()) return [];
-  const lines = raw.split("\n");
-  const msgs: ParsedChatMessage[] = [];
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
-
-    if (/end-to-end encrypted/i.test(line)) {
-      msgs.push({
-        time: "",
-        sender: "System",
-        text: line,
-        isSystem: true,
-      });
-      continue;
-    }
-
-    const match = line.match(waLineRegex);
-    if (match) {
-      const sender = match[2].trim();
-      const isMe = /^(you|settlexpert|counselor|agent|me|admin)$/i.test(sender);
-      msgs.push({
-        time: match[1].trim(),
-        sender,
-        text: match[3].trim(),
-        isMe,
-      });
-    } else if (msgs.length > 0 && !msgs[msgs.length - 1].isSystem) {
-      msgs[msgs.length - 1].text += "\n" + line;
-    }
-  }
-
-  if (msgs.length === 0 && raw.trim()) {
-    return [{
-      time: "",
-      sender: "Message",
-      text: raw.trim(),
-      isMe: false,
-    }];
-  }
-
-  return msgs;
-}
-
-export function buildLeadPayload(values: LeadSchema, debts: DebtItem[]) {
-  const calculatedDebt = debts.length > 0
-    ? debts.reduce((sum, d) => sum + Number(d.outstandingAmount || 0), 0)
-    : Number(values.outstandingAmount || values.totalDebtAmount) || 0;
-
-  const customTagsList = Object.entries(values.customTags || {})
-    .filter(([_, val]) => val !== undefined && val !== null && val !== "")
-    .map(([name, value]) => ({ name, value }));
-
+/* ── 4. Payload & Hydration Helpers ─────────────────────────────── */
+export function buildLeadPayload(values: LeadSchema, canAssign: boolean) {
   return {
-    ...values,
-    debts,
-    customTags: customTagsList,
-    totalDebtAmount: calculatedDebt,
-    outstandingAmount: calculatedDebt,
-    initialEnquiry: values.initialEnquiry || values.conversation?.discussionNotes || values.conversation?.rawChat || "",
+    personal: {
+      fullName: values.fullName.trim(),
+      phone: values.phone.trim(),
+      email: values.email.trim(),
+      city: values.city.trim(),
+      state: values.state?.trim() || "",
+      fullAddress: values.fullAddress?.trim() || "",
+      employmentStatus: values.employmentStatus,
+      employmentType: values.employmentType.trim(),
+    },
+    financial: {
+      totalOutstandingAmount: Number(values.totalOutstandingAmount) || 0,
+      monthlyIncome: Number(values.monthlyIncome) || 0,
+      creditCardDue: Number(values.creditCardDue) || 0,
+      personalDue: Number(values.personalDue) || 0,
+      monthlyEmi: Number(values.monthlyEmi) || 0,
+      currentlyPayingEmis: values.currentlyPayingEmis || "",
+      harassment: values.harassment || "",
+    },
+    agreement: {
+      consultingFees: Number(values.consultingFees) || 0,
+    },
+    serviceType: values.serviceType?.trim() || "",
+    status: values.status,
+    ...(canAssign ? { assignedTo: values.assignedTo || "" } : {}),
   };
 }
 
-export function mapLeadDataToForm(leadData: any, fetchedDebts: DebtItem[]): LeadSchema {
+export function mapLeadDataToForm(leadData: any): LeadSchema {
+  const personal = leadData?.personal || {};
+  const financial = leadData?.financial || {};
+  const agreement = leadData?.agreement || {};
+
   return {
-    fullName: leadData.fullName || "",
-    phone: leadData.phone || "",
-    alternatePhone: leadData.alternatePhone || "",
-    email: leadData.email || "",
-    dob: leadData.dob || "",
-    panCard: leadData.panCard || "",
-    address: {
-      line1: leadData.address?.line1 || "",
-      country: leadData.address?.country || "IN",
-      state: leadData.address?.state || "",
-      city: leadData.address?.city || "",
-      zip: leadData.address?.zip || "",
-    },
-    serviceRequired: leadData.serviceRequired || "",
-    source: leadData.source || "Manual Entry",
-    priority: leadData.priority || "NORMAL",
-    initialEnquiry: leadData.initialEnquiry || "",
-    totalDebtAmount: leadData.totalDebtAmount || 0,
-    outstandingAmount: leadData.totalDebtAmount || 0,
-    monthlyIncome: leadData.financialAssessment?.monthlyIncome || 0,
-    currentEmiAmount: leadData.financialAssessment?.totalMonthlyEmi || 0,
-    debts: fetchedDebts,
-    assignedTo: leadData.assignedTo || "",
-    customTags: (leadData.customTags || []).reduce((acc: any, item: any) => {
-      const tagIden = item?.name || item?.key;
-      if (tagIden) acc[tagIden] = item.value;
-      return acc;
-    }, {}),
-    conversation: {
-      callStartTime: "",
-      callEndTime: "",
-      callDuration: "",
-      discussionNotes: "",
-      rawChat: "",
-    },
+    fullName: personal.fullName || "",
+    phone: personal.phone || "",
+    email: personal.email || "",
+    city: personal.city || "",
+    state: personal.state || "",
+    fullAddress: personal.fullAddress || "",
+    employmentStatus:
+      personal.employmentStatus === "UNEMPLOYED" ? "UNEMPLOYED" : "EMPLOYED",
+    employmentType: personal.employmentType || "",
+    totalOutstandingAmount: Number(financial.totalOutstandingAmount) || 0,
+    monthlyIncome: Number(financial.monthlyIncome) || 0,
+    creditCardDue: Number(financial.creditCardDue) || 0,
+    personalDue: Number(financial.personalDue) || 0,
+    monthlyEmi: Number(financial.monthlyEmi) || 0,
+    currentlyPayingEmis:
+      financial.currentlyPayingEmis === "YES" || financial.currentlyPayingEmis === "NO"
+        ? financial.currentlyPayingEmis
+        : "",
+    harassment:
+      financial.harassment === "YES" || financial.harassment === "NO"
+        ? financial.harassment
+        : "",
+    serviceType: leadData?.serviceType || "",
+    consultingFees: Number(agreement.consultingFees) || 0,
+    status: leadData?.status || "NEW",
+    assignedTo: leadData?.assignedTo || "",
   };
 }
