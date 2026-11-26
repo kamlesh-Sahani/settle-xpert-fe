@@ -4,7 +4,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import dayjs from "dayjs";
 import { ConfigProvider } from "antd";
-import { FiEdit2 } from "react-icons/fi";
+import { FiEdit2, FiFileText } from "react-icons/fi";
 import { useFetch } from "@/hooks/useFetch";
 import api from "@/common/utils/api";
 import LoadingSpinner from "@/common/basic/LoadingSpinner";
@@ -172,6 +172,7 @@ function SectionHeading({ title }: { title: string }) {
 export default function LeadDetailView({ leadId }: { leadId?: string }) {
   const router = useRouter();
   const canUpdateLead = usePermission("lead:update");
+  const canCreateAgreement = usePermission("agreement:create");
 
   const { data: fetchResponse, loading, error, refetch } = useFetch<{ data: LeadData }>({
     client: api.get,
@@ -220,16 +221,31 @@ export default function LeadDetailView({ leadId }: { leadId?: string }) {
 
   const fullName = lead.personal?.fullName || "Borrower";
 
-  const rightSection = canUpdateLead ? (
-    <ButtonField
-      type="primary"
-      icon={<FiEdit2 className="w-3.5 h-3.5" />}
-      onClick={() => router.push(`/employee/leads/${lead.id}`)}
-      className="h-9 px-4 rounded-lg text-xs font-medium flex items-center gap-1.5"
-    >
-      Edit
-    </ButtonField>
-  ) : undefined;
+  const rightSection =
+    canCreateAgreement || canUpdateLead ? (
+      <div className="flex items-center gap-2.5">
+        {canCreateAgreement && (
+          <ButtonField
+            type="default"
+            icon={<FiFileText className="w-3.5 h-3.5" />}
+            onClick={() => router.push(`/employee/agreements/create?leadId=${lead.id}`)}
+            className="h-9 px-4 rounded-lg text-xs font-medium flex items-center gap-1.5"
+          >
+            Create Agreement
+          </ButtonField>
+        )}
+        {canUpdateLead && (
+          <ButtonField
+            type="primary"
+            icon={<FiEdit2 className="w-3.5 h-3.5" />}
+            onClick={() => router.push(`/employee/leads/${lead.id}`)}
+            className="h-9 px-4 rounded-lg text-xs font-medium flex items-center gap-1.5"
+          >
+            Edit
+          </ButtonField>
+        )}
+      </div>
+    ) : undefined;
 
   const personal = lead.personal;
   const financial = lead.financial;

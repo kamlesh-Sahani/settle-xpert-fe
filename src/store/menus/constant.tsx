@@ -2,6 +2,7 @@ import {
   AppstoreOutlined,
   TeamOutlined,
   ContactsOutlined,
+  FileTextOutlined,
   SafetyCertificateOutlined,
   ApartmentOutlined,
 } from "@ant-design/icons";
@@ -21,6 +22,13 @@ export const mainMenu = [
     label: "Leads",
     route: "/employee/leads" as any,
     permission: "lead:read",
+  },
+  {
+    key: "agreements",
+    icon: <FileTextOutlined className="text-[17px]" />,
+    label: "Agreement",
+    route: "/employee/agreements/create" as any,
+    permission: "agreement:read",
   },
   {
     key: "customers",
