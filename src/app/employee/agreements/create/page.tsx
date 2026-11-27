@@ -9,6 +9,7 @@ import DynamicHeader from "@/common/dynamic/DynamicHeader";
 import DynamicModal from "@/common/dynamic/DynamicModal";
 import LoadingSpinner from "@/common/basic/LoadingSpinner";
 import ButtonField from "@/common/basic/ButtonField";
+import PdfPreviewViewer from "@/common/basic/PdfPreviewViewer";
 import FormStatusMessage, { SubmitStatusType } from "@/common/form/FormStatusMessage";
 import { ErrorApi } from "@/common/ui/ErrorApi";
 import { useFetch } from "@/hooks/useFetch";
@@ -317,7 +318,7 @@ function CreateAgreementContent() {
         title={
           <div className="flex items-center gap-2.5">
             <FilePdfOutlined className="text-primary text-base" />
-            <span className="font-semibold text-base text-slate-900">
+            <span className="font-semibold text-base text-text-primary">
               Agreement PDF Preview
             </span>
           </div>
@@ -335,9 +336,9 @@ function CreateAgreementContent() {
         }
         className="!w-[1140px] !max-w-[96vw]"
       >
-        <div className="h-[78vh] w-full rounded-lg border border-slate-200 bg-slate-100 overflow-hidden flex items-center justify-center">
+        <div className="h-[78vh] w-full rounded-lg border border-border bg-secondary overflow-hidden flex items-center justify-center">
           {isGeneratingPdf ? (
-            <div className="flex flex-col items-center gap-3 text-slate-500">
+            <div className="flex flex-col items-center gap-3 text-text-secondary">
               <Spin size="large" />
               <span className="text-sm font-medium">Generating Agreement PDF...</span>
             </div>
@@ -346,11 +347,7 @@ function CreateAgreementContent() {
               <p className="text-sm text-red-600 m-0">{previewError}</p>
             </div>
           ) : previewUrl ? (
-            <iframe
-              src={`${previewUrl}#toolbar=1&navpanes=0`}
-              title="Agreement PDF Preview"
-              className="w-full h-full border-0 bg-white"
-            />
+            <PdfPreviewViewer url={previewUrl} />
           ) : null}
         </div>
       </DynamicModal>
