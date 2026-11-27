@@ -55,7 +55,7 @@ export default function LoginPage() {
 
       setSubmitStatus({
         type: "success",
-        text: "Signed in successfully! Redirecting...",
+        text: json?.message || "Signed in successfully",
       });
 
       setTimeout(() => {
@@ -128,19 +128,21 @@ export default function LoginPage() {
                 />
               </div>
 
-              {submitStatus && (
-                <div className="pt-1">
-                  <FormStatusMessage status={submitStatus} className="text-xs" />
-                </div>
-              )}
+              <div className="flex flex-col gap-2 mt-1">
+                <ButtonField
+                  htmlType="submit"
+                  loading={isLoading}
+                  className="w-full py-2.5 bg-primary hover:bg-primary-hover !border-none text-white font-semibold rounded-md transition-colors text-sm"
+                >
+                  Sign in
+                </ButtonField>
 
-              <ButtonField
-                htmlType="submit"
-                loading={isLoading}
-                className="w-full py-2.5 bg-primary hover:bg-primary-hover !border-none text-white font-semibold rounded-md transition-colors text-sm mt-1"
-              >
-                Sign in
-              </ButtonField>
+                <div className="min-h-[24px]">
+                  {submitStatus && (
+                    <FormStatusMessage status={submitStatus} className="text-sm" />
+                  )}
+                </div>
+              </div>
             </form>
           </FormProvider>
         </div>

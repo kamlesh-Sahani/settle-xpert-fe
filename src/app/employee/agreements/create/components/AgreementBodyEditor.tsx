@@ -67,7 +67,7 @@ export default function AgreementBodyEditor({
   isDefault,
   onUpdateTemplate,
   updatingTemplate = false,
-  disabled = false,
+  disabled: disabledProp = false,
   title = "Agreement Body",
   description,
   compact = false,
@@ -77,6 +77,7 @@ export default function AgreementBodyEditor({
     ? AGREEMENT_FOOTER_PLACEHOLDERS
     : AGREEMENT_PLACEHOLDERS;
   const canUpdateTemplate = usePermission("agreement:template_update");
+  const disabled = disabledProp || !canUpdateTemplate;
   const [isVariablesOpen, setIsVariablesOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isHtmlMode, setIsHtmlMode] = useState(false);
