@@ -33,6 +33,7 @@ import {
 } from "react-icons/md";
 import classNames from "classnames";
 import ButtonField from "@/common/basic/ButtonField";
+import DynamicConfirmationModal from "@/common/dynamic/DynamicConfirmationModal";
 import { usePermission } from "@/components/auth/PermissionGuard";
 import {
   AGREEMENT_FOOTER_PLACEHOLDERS,
@@ -81,6 +82,7 @@ export default function AgreementBodyEditor({
   const [isVariablesOpen, setIsVariablesOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isHtmlMode, setIsHtmlMode] = useState(false);
+  const [showUpdateConfirm, setShowUpdateConfirm] = useState(false);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const triggerWrapperRef = useRef<HTMLSpanElement | null>(null);
   const popoverContentRef = useRef<HTMLDivElement | null>(null);
@@ -221,7 +223,7 @@ export default function AgreementBodyEditor({
               icon={<SaveOutlined />}
               loading={updatingTemplate}
               disabled={disabled}
-              onClick={onUpdateTemplate}
+              onClick={() => setShowUpdateConfirm(true)}
               className="h-8 px-3 rounded-lg text-xs font-medium"
             >
               Update Template
@@ -534,6 +536,21 @@ export default function AgreementBodyEditor({
           )}
         </div>
       </div>
+
+      {canUpdateTemplate && onUpdateTemplate && (
+        <DynamicConfirmationModal
+          isOpen={showUpdateConfirm}
+          onClose={() => setShowUpdateConfirm(false)}
+          onConfirm={() => {
+            setShowUpdateConfirm(false);
+            onUpdateTemplate();
+          }}
+          title={`Update ${title}?`}
+          message={`This will overwrite the saved ${isFooter ? "footer" : "body"} template used for all future agreements. Are you sure you want to continue?`}
+          confirmText="Update Template"
+          cancelText="Cancel"
+        />
+      )}
     </section>
   );
 }
