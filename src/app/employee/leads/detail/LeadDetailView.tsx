@@ -46,8 +46,8 @@ interface FinancialInfo {
 }
 
 interface AgreementInfo {
-  duration?: string;
-  resolutionDuration?: string;
+  duration?: number | string;
+  resolutionDuration?: number | string;
   consultingFees?: number;
   executedDate?: string;
 }
@@ -108,6 +108,23 @@ function hasText(value?: string): value is string {
 
 function hasNumber(value?: number): value is number {
   return value !== undefined && value !== null && !Number.isNaN(value);
+}
+
+function hasDuration(value?: number | string): boolean {
+  if (typeof value === "number") return !Number.isNaN(value) && value > 0;
+  return hasText(value);
+}
+
+function formatDuration(value?: number | string): string {
+  if (typeof value === "number") {
+    return value === 1 ? "1 Month" : `${value} Months`;
+  }
+  if (!hasText(value)) return "";
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return trimmed === "1" ? "1 Month" : `${trimmed} Months`;
+  }
+  return trimmed;
 }
 
 function formatCurrency(amount?: number): string {
@@ -208,22 +225,21 @@ export default function LeadDetailView({ leadId }: { leadId?: string }) {
     );
   }
 
-  const normalizedStatus = (lead.status || "").toUpperCase();
+  const isConverted = lead.status === "CONVERTED";
 
-  const currentStatusObj =
-    normalizedStatus === "CONVERTED"
-      ? CONVERTED_STATUS_META
-      : STATUS_OPTIONS.find((s) => s.key === normalizedStatus) || {
-          key: lead.status,
-          label: lead.status || "New",
-          dotColor: "bg-slate-400",
-          badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
-        };
+  const currentStatusObj = isConverted
+    ? CONVERTED_STATUS_META
+    : STATUS_OPTIONS.find((s) => s.key === lead.status) || {
+        key: lead.status,
+        label: lead.status || "New",
+        dotColor: "bg-slate-400",
+        badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+      };
 
   const fullName = lead.personal?.fullName || "Borrower";
 
   const rightSection =
-    canCreateAgreement || canUpdateLead ? (
+    !isConverted && (canCreateAgreement || canUpdateLead) ? (
       <div className="flex items-center gap-2.5">
         {canCreateAgreement && (
           <ButtonField
@@ -471,20 +487,23 @@ export default function LeadDetailView({ leadId }: { leadId?: string }) {
 
               {/* Section 3: Agreement Details (only when backend sends agreement data) */}
               {agreement &&
-                (hasText(agreement.duration) ||
-                  hasText(agreement.resolutionDuration) ||
+                (hasDuration(agreement.duration) ||
+                  hasDuration(agreement.resolutionDuration) ||
                   hasNumber(agreement.consultingFees) ||
                   hasText(agreement.executedDate)) && (
                   <section className="border-t border-border pt-6">
                     <SectionHeading title="Agreement Details" />
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
-                      {hasText(agreement.duration) && (
-                        <DetailField label="Agreement Duration" value={agreement.duration} />
+                      {hasDuration(agreement.duration) && (
+                        <DetailField
+                          label="Agreement Duration"
+                          value={formatDuration(agreement.duration)}
+                        />
                       )}
-                      {hasText(agreement.resolutionDuration) && (
+                      {hasDuration(agreement.resolutionDuration) && (
                         <DetailField
                           label="Resolution Duration"
-                          value={agreement.resolutionDuration}
+                          value={formatDuration(agreement.resolutionDuration)}
                         />
                       )}
                       {hasNumber(agreement.consultingFees) && (
@@ -510,7 +529,7 @@ export default function LeadDetailView({ leadId }: { leadId?: string }) {
                 leadId={lead.id}
                 leadStatus={lead.status}
                 callSchedules={lead.callSchedules || []}
-                canUpdate={canUpdateLead}
+                canUpdate={canUpdateLead && !isConverted}
                 onRefresh={refetch}
               />
             </div>

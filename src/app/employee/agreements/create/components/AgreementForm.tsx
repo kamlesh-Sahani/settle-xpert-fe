@@ -483,11 +483,13 @@ export default function AgreementForm({
             <LabelField required htmlFor="duration">
               Agreement Duration
             </LabelField>
-            <InputField
+            <NumberField
               id="duration"
               control={control as any}
               disabled={isFormDisabled}
-              placeholder="e.g. 12 Months"
+              min={1}
+              addonAfter="Months"
+              placeholder="e.g. 12"
             />
           </div>
 
@@ -495,11 +497,13 @@ export default function AgreementForm({
             <LabelField required htmlFor="resolutionDuration">
               Resolution Duration
             </LabelField>
-            <InputField
+            <NumberField
               id="resolutionDuration"
               control={control as any}
               disabled={isFormDisabled}
-              placeholder="e.g. 12 Months"
+              min={1}
+              addonAfter="Months"
+              placeholder="e.g. 12"
             />
           </div>
 

@@ -1,26 +1,24 @@
 "use client";
 
-import React, { useState, useRef, useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { App } from "antd";
 import { useForm } from "react-hook-form";
 import {
-  InboxOutlined,
-  CheckCircleOutlined,
-  ExclamationCircleOutlined,
-  ArrowRightOutlined,
   ArrowLeftOutlined,
+  ArrowRightOutlined,
+  CheckCircleOutlined,
   DownloadOutlined,
+  ExclamationCircleOutlined,
+  InboxOutlined,
 } from "@ant-design/icons";
 import ExcelIcon from "@/common/icons/ExcelIcon";
 import DynamicModal from "@/common/dynamic/DynamicModal";
 import ButtonField from "@/common/basic/ButtonField";
-import SelectField from "@/common/form/SelectField";
 import SelectApiField from "@/common/form/SelectApiField";
-import LabelField from "@/common/form/LabelField";
 import StaticTable from "@/common/dynamic/DynamicTable/StaticTable";
 import type {
-  TableDataType,
   TableColumnType,
+  TableDataType,
   TableRowType,
 } from "@/common/dynamic/DynamicTable/types";
 import { api, responseError } from "@/common/utils";
@@ -35,14 +33,32 @@ const DEFAULT_CRM_FIELDS: FieldDefinition[] = [
   { key: "fullName", label: "Full Name", required: true },
   { key: "phone", label: "Phone Number", required: true },
   { key: "email", label: "Email Address", required: false },
-  { key: "totalDebtAmount", label: "Total Debt Amount", required: false },
-  { key: "monthlyIncome", label: "Monthly Income", required: false },
-  { key: "currentEmiAmount", label: "Total Monthly EMI", required: false },
+  { key: "dob", label: "Date of Birth", required: false },
+  { key: "panNumber", label: "PAN Number", required: false },
+  { key: "maritalStatus", label: "Marital Status", required: false },
+  { key: "fullAddress", label: "Full Address", required: false },
   { key: "city", label: "City", required: false },
   { key: "state", label: "State", required: false },
+  { key: "employmentStatus", label: "Employment Status", required: false },
+  { key: "employmentType", label: "Employment Type", required: false },
+  { key: "totalOutstandingAmount", label: "Total Outstanding Amount", required: false },
+  { key: "creditCardDue", label: "Credit Card Due", required: false },
+  { key: "personalDue", label: "Personal Due", required: false },
+  { key: "monthlyIncome", label: "Monthly Income", required: false },
+  { key: "monthlyEmi", label: "Monthly EMI", required: false },
+  { key: "harassment", label: "Harassment", required: false },
   { key: "serviceType", label: "Service Type", required: false },
-  { key: "qualificationNotes", label: "Qualification Notes", required: false },
 ];
+
+const NUMERIC_FIELD_KEYS = new Set([
+  "totalOutstandingAmount",
+  "creditCardDue",
+  "personalDue",
+  "monthlyIncome",
+  "monthlyEmi",
+]);
+
+const MAX_IMPORT_ROWS = 2000;
 
 interface SkippedLead {
   row: number;
@@ -56,14 +72,21 @@ interface ValidatedLead {
   fullName: string;
   phone: string;
   email: string;
-  serviceType: string;
-  source: string;
+  dob: string;
+  panNumber: string;
+  maritalStatus: string;
+  fullAddress: string;
   city: string;
   state: string;
-  totalDebtAmount: number;
+  employmentStatus?: string;
+  employmentType: string;
+  serviceType: string;
+  totalOutstandingAmount: number;
+  creditCardDue: number;
+  personalDue: number;
   monthlyIncome: number;
-  currentEmiAmount: number;
-  qualificationNotes: string;
+  monthlyEmi: number;
+  harassment?: string;
   isValid: boolean;
   status: "VALID" | "INVALID" | "DUPLICATE_FILE" | "DUPLICATE_CRM";
   errorReason: string;
@@ -92,6 +115,10 @@ interface BulkLeadImportModalProps {
 
 type StepType = "upload" | "map" | "preview" | "summary";
 
+function formatINR(amount?: number): string {
+  return amount ? `₹${amount.toLocaleString("en-IN")}` : "—";
+}
+
 export default function BulkLeadImportModal({
   isOpen,
   onClose,
@@ -100,12 +127,7 @@ export default function BulkLeadImportModal({
   const { message } = App.useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { control, watch, setValue, reset } = useForm<Record<string, any>>({
-    defaultValues: {
-      defaultSource: "EXCEL_IMPORT",
-    },
-  });
-  const defaultSource = watch("defaultSource") || "EXCEL_IMPORT";
+  const { control, setValue, reset } = useForm<Record<string, any>>({});
 
   const [currentStep, setCurrentStep] = useState<StepType>("upload");
   const [file, setFile] = useState<File | null>(null);
@@ -118,7 +140,14 @@ export default function BulkLeadImportModal({
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [summaryTab, setSummaryTab] = useState<"created" | "skipped">("created");
 
-  // Initialize header mappings based on exact field key or label
+  const duplicateLeads = useMemo(
+    () =>
+      (validationResult?.validatedLeads || []).filter(
+        (l) => l.status === "DUPLICATE_CRM" || l.status === "DUPLICATE_FILE"
+      ),
+    [validationResult]
+  );
+
   const initHeaderMappings = (detectedCols: string[]) => {
     const mapping: Record<string, string> = {};
 
@@ -142,7 +171,6 @@ export default function BulkLeadImportModal({
     setColumnMapping(mapping);
   };
 
-  // Read Excel/CSV file with xlsx-js-style
   const processUploadedFile = async (uploadedFile: File) => {
     try {
       const XLSX = await import("xlsx-js-style");
@@ -157,12 +185,25 @@ export default function BulkLeadImportModal({
         return;
       }
 
-      const detectedCols = (jsonData[0] as string[]).map((c, i) =>
-        String(c || "").trim() || `Column_${i + 1}`
+      const detectedCols = (jsonData[0] as string[]).map(
+        (c, i) => String(c || "").trim() || `Column_${i + 1}`
       );
-      const dataRows = jsonData.slice(1).filter((row) =>
-        row && row.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== "")
-      );
+      const dataRows = jsonData
+        .slice(1)
+        .filter(
+          (row) =>
+            row &&
+            row.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== "")
+        );
+
+      if (dataRows.length === 0) {
+        message.error("The spreadsheet has no valid data rows.");
+        return;
+      }
+      if (dataRows.length > MAX_IMPORT_ROWS) {
+        message.error(`Maximum ${MAX_IMPORT_ROWS} leads allowed per import (found ${dataRows.length}).`);
+        return;
+      }
 
       setFile(uploadedFile);
       setColumns(detectedCols);
@@ -179,6 +220,7 @@ export default function BulkLeadImportModal({
     if (selectedFile) {
       processUploadedFile(selectedFile);
     }
+    e.target.value = "";
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -189,21 +231,20 @@ export default function BulkLeadImportModal({
     }
   };
 
-  // Download sample Excel template
   const handleDownloadTemplate = async () => {
     try {
       const XLSX = await import("xlsx-js-style");
       const templateData = [
         [
-          "Customer Name",
-          "Contact_No",
+          "Full Name",
+          "Phone Number",
           "Email Address",
-          "Outstanding_Amt",
-          "Monthly_Salary",
-          "Current Monthly EMI",
-          "Region",
+          "Total Outstanding Amount",
+          "Monthly Income",
+          "Monthly EMI",
+          "City",
           "State",
-          "Qualification Notes",
+          "Service Type",
         ],
         [
           "Rahul Sharma",
@@ -214,7 +255,7 @@ export default function BulkLeadImportModal({
           12500,
           "Pune",
           "Maharashtra",
-          "Looking for credit card settlement",
+          "Debt Settlement",
         ],
         [
           "Pooja Verma",
@@ -225,22 +266,21 @@ export default function BulkLeadImportModal({
           18000,
           "Delhi",
           "Delhi",
-          "Multiple personal loans restructuring",
+          "Loan Restructuring",
         ],
       ];
 
       const ws = XLSX.utils.aoa_to_sheet(templateData);
-
       ws["!cols"] = [
         { wch: 20 },
         { wch: 15 },
         { wch: 26 },
-        { wch: 18 },
+        { wch: 24 },
         { wch: 16 },
-        { wch: 20 },
+        { wch: 14 },
         { wch: 14 },
         { wch: 16 },
-        { wch: 35 },
+        { wch: 22 },
       ];
 
       const wb = XLSX.utils.book_new();
@@ -252,24 +292,81 @@ export default function BulkLeadImportModal({
     }
   };
 
-  // Convert raw rows to mapped lead objects
+  const handleDownloadExistingLeads = async () => {
+    if (duplicateLeads.length === 0) return;
+
+    try {
+      const XLSX = await import("xlsx-js-style");
+      const rows = [
+        [
+          "Row",
+          "Full Name",
+          "Phone Number",
+          "Email Address",
+          "City",
+          "State",
+          "Service Type",
+          "Total Outstanding Amount",
+          "Monthly Income",
+          "Monthly EMI",
+          "Reason",
+        ],
+        ...duplicateLeads.map((l) => [
+          l.row,
+          l.fullName || "",
+          l.phone || "",
+          l.email || "",
+          l.city || "",
+          l.state || "",
+          l.serviceType || "",
+          l.totalOutstandingAmount || 0,
+          l.monthlyIncome || 0,
+          l.monthlyEmi || 0,
+          l.errorReason || (l.status === "DUPLICATE_CRM" ? "Lead already exists in CRM" : "Duplicate in file"),
+        ]),
+      ];
+
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws["!cols"] = [
+        { wch: 8 },
+        { wch: 22 },
+        { wch: 15 },
+        { wch: 26 },
+        { wch: 14 },
+        { wch: 16 },
+        { wch: 20 },
+        { wch: 22 },
+        { wch: 16 },
+        { wch: 14 },
+        { wch: 34 },
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Existing_Leads");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `Existing_Duplicate_Leads_${dateStr}.xlsx`);
+      message.success(`Downloaded ${duplicateLeads.length} existing/duplicate leads!`);
+    } catch {
+      message.error("Failed to generate existing leads Excel file");
+    }
+  };
+
   const getMappedLeads = () => {
     return rawRows.map((row) => {
       const lead: Record<string, any> = {};
 
       columns.forEach((col, idx) => {
         const mappedKey = columnMapping[col];
-        if (mappedKey) {
-          let val = row[idx];
-          if (val !== undefined && val !== null) {
-            val = String(val).trim();
-            if (["totalDebtAmount", "monthlyIncome", "currentEmiAmount"].includes(mappedKey)) {
-              const cleanedNum = parseFloat(String(val).replace(/[^0-9.]/g, ""));
-              lead[mappedKey] = isNaN(cleanedNum) ? 0 : cleanedNum;
-            } else {
-              lead[mappedKey] = val;
-            }
-          }
+        if (!mappedKey) return;
+        const rawVal = row[idx];
+        if (rawVal === undefined || rawVal === null) return;
+
+        const trimmed = String(rawVal).trim();
+        if (NUMERIC_FIELD_KEYS.has(mappedKey)) {
+          const cleanedNum = parseFloat(trimmed.replace(/[^0-9.]/g, ""));
+          lead[mappedKey] = Number.isNaN(cleanedNum) ? 0 : cleanedNum;
+        } else {
+          lead[mappedKey] = trimmed;
         }
       });
 
@@ -277,18 +374,15 @@ export default function BulkLeadImportModal({
     });
   };
 
-  // Validation checks for Mapping Step
   const isNameMapped = Object.values(columnMapping).includes("fullName");
   const isPhoneMapped = Object.values(columnMapping).includes("phone");
   const unmappedCount = columns.filter((col) => !columnMapping[col]).length;
 
-  // Call Backend Validate API
   const handleValidateAndPreview = async () => {
     const rawLeads = getMappedLeads();
     setIsValidating(true);
     try {
       const res = await api.post("/api/v1/lead/validate-import", {
-        defaultSource,
         leads: rawLeads,
       });
 
@@ -303,7 +397,6 @@ export default function BulkLeadImportModal({
     }
   };
 
-  // Submit Validated Leads to Backend API
   const handleConfirmImport = async () => {
     if (!validationResult || validationResult.validCount === 0) {
       message.warning("No valid leads available to import.");
@@ -316,20 +409,26 @@ export default function BulkLeadImportModal({
         fullName: l.fullName,
         phone: l.phone,
         email: l.email,
-        serviceType: l.serviceType,
-        source: defaultSource,
+        dob: l.dob,
+        panNumber: l.panNumber,
+        maritalStatus: l.maritalStatus,
+        fullAddress: l.fullAddress,
         city: l.city,
         state: l.state,
-        totalDebtAmount: l.totalDebtAmount,
+        employmentStatus: l.employmentStatus,
+        employmentType: l.employmentType,
+        serviceType: l.serviceType,
+        totalOutstandingAmount: l.totalOutstandingAmount,
+        creditCardDue: l.creditCardDue,
+        personalDue: l.personalDue,
         monthlyIncome: l.monthlyIncome,
-        currentEmiAmount: l.currentEmiAmount,
-        qualificationNotes: l.qualificationNotes,
+        monthlyEmi: l.monthlyEmi,
+        harassment: l.harassment,
       }));
 
     setIsSubmitting(true);
     try {
       const res = await api.post("/api/v1/lead/bulk-create", {
-        defaultSource,
         leads: validLeads,
       });
 
@@ -345,8 +444,7 @@ export default function BulkLeadImportModal({
     }
   };
 
-  const handleResetAndClose = () => {
-    const hasImported = Boolean(importSummary && importSummary.createdCount > 0);
+  const resetImportState = () => {
     setCurrentStep("upload");
     setFile(null);
     setColumns([]);
@@ -356,13 +454,18 @@ export default function BulkLeadImportModal({
     setImportSummary(null);
     setSummaryTab("created");
     reset();
+  };
+
+  const handleResetAndClose = () => {
+    const hasImported = Boolean(importSummary && importSummary.createdCount > 0);
+    resetImportState();
     onClose();
     if (hasImported) {
       onSuccess?.();
     }
   };
 
-  // ─── Step 2: StaticTable Payload Construction for Column Mapping ──
+  // ─── Step 2: Column Mapping Table ────────────────────────────────────
   const mappingColumns: TableColumnType[] = [
     { id: "excelCol", title: "Excel Column", width: 220 },
     { id: "crmField", title: "CRM Lead Field", width: 340 },
@@ -378,13 +481,7 @@ export default function BulkLeadImportModal({
         .join(", ");
 
       return {
-        excelCol: [
-          {
-            type: "TEXT",
-            title: col,
-            isBold: true,
-          },
-        ],
+        excelCol: [{ type: "TEXT", title: col, isBold: true }],
         crmField: [
           {
             type: "CUSTOM",
@@ -393,12 +490,12 @@ export default function BulkLeadImportModal({
               const initialOpt = selectedField
                 ? {
                     key: selectedField.key,
-                    value: `${selectedField.label} ${selectedField.required ? "(Required)" : ""}`,
+                    value: `${selectedField.label}${selectedField.required ? " (Required)" : ""}`,
                   }
                 : null;
               const otherMappedKeys = Object.entries(columnMapping)
                 .filter(([c, v]) => c !== col && Boolean(v))
-                .map(([_, v]) => v);
+                .map(([, v]) => v);
 
               return (
                 <SelectApiField
@@ -413,7 +510,7 @@ export default function BulkLeadImportModal({
                   onFormatData={(data) =>
                     data.map((f: any) => ({
                       key: f.key,
-                      value: `${f.label} ${f.required ? "(Required)" : ""}`,
+                      value: `${f.label}${f.required ? " (Required)" : ""}`,
                     }))
                   }
                   initialValue={initialOpt}
@@ -448,12 +545,12 @@ export default function BulkLeadImportModal({
     };
   }, [columns, columnMapping, rawRows, control]);
 
-  // ─── Step 3: StaticTable Payload Construction ───────────────────────
+  // ─── Step 3: Validation Preview Table ────────────────────────────────
   const previewColumns: TableColumnType[] = [
     { id: "rowNumber", title: "#", width: 60 },
     { id: "fullName", title: "Full Name", width: 170 },
     { id: "phone", title: "Phone", width: 130 },
-    { id: "totalDebt", title: "Total Debt", width: 130 },
+    { id: "totalOutstanding", title: "Total Outstanding", width: 140 },
     { id: "monthlyIncome", title: "Monthly Income", width: 130 },
     { id: "city", title: "City", width: 110 },
     { id: "status", title: "Validation Status", width: 140 },
@@ -468,7 +565,7 @@ export default function BulkLeadImportModal({
       let textColor = "#047857";
 
       if (lead.status === "DUPLICATE_CRM") {
-        statusTitle = "Duplicate (CRM)";
+        statusTitle = "Existing (CRM)";
         bgColor = "#fffbeb";
         textColor = "#b45309";
       } else if (lead.status === "DUPLICATE_FILE") {
@@ -482,12 +579,7 @@ export default function BulkLeadImportModal({
       }
 
       return {
-        rowNumber: [
-          {
-            type: "TEXT",
-            title: String(lead.row),
-          },
-        ],
+        rowNumber: [{ type: "TEXT", title: String(lead.row) }],
         fullName: [
           {
             type: "TEXT",
@@ -503,32 +595,10 @@ export default function BulkLeadImportModal({
             color: lead.isValid ? undefined : "#ef4444",
           },
         ],
-        totalDebt: [
-          {
-            type: "TEXT",
-            title: lead.totalDebtAmount ? `₹${lead.totalDebtAmount.toLocaleString("en-IN")}` : "—",
-          },
-        ],
-        monthlyIncome: [
-          {
-            type: "TEXT",
-            title: lead.monthlyIncome ? `₹${lead.monthlyIncome.toLocaleString("en-IN")}` : "—",
-          },
-        ],
-        city: [
-          {
-            type: "TEXT",
-            title: lead.city || "—",
-          },
-        ],
-        status: [
-          {
-            type: "STATUS",
-            title: statusTitle,
-            bgColor,
-            textColor,
-          },
-        ],
+        totalOutstanding: [{ type: "TEXT", title: formatINR(lead.totalOutstandingAmount) }],
+        monthlyIncome: [{ type: "TEXT", title: formatINR(lead.monthlyIncome) }],
+        city: [{ type: "TEXT", title: lead.city || "—" }],
+        status: [{ type: "STATUS", title: statusTitle, bgColor, textColor }],
         remarks: [
           {
             type: "TEXT",
@@ -552,12 +622,12 @@ export default function BulkLeadImportModal({
     };
   }, [validationResult]);
 
-  // ─── Step 4: StaticTable Payload Construction ───────────────────────
+  // ─── Step 4: Summary Tables ──────────────────────────────────────────
   const createdColumns: TableColumnType[] = [
     { id: "row", title: "#", width: 60 },
     { id: "name", title: "Borrower Name", width: 180 },
     { id: "phone", title: "Phone", width: 140 },
-    { id: "totalDebt", title: "Total Debt", width: 140 },
+    { id: "totalOutstanding", title: "Total Outstanding", width: 140 },
     { id: "city", title: "City", width: 120 },
     { id: "status", title: "Status", width: 150 },
   ];
@@ -565,37 +635,11 @@ export default function BulkLeadImportModal({
   const createdTableData: TableDataType = useMemo(() => {
     const list = validationResult?.validatedLeads.filter((l) => l.isValid) || [];
     const rows: TableRowType[] = list.map((lead, idx) => ({
-      row: [
-        {
-          type: "TEXT",
-          title: String(idx + 1),
-        },
-      ],
-      name: [
-        {
-          type: "TEXT",
-          title: lead.fullName || "—",
-          isBold: true,
-        },
-      ],
-      phone: [
-        {
-          type: "TEXT",
-          title: lead.phone || "—",
-        },
-      ],
-      totalDebt: [
-        {
-          type: "TEXT",
-          title: lead.totalDebtAmount ? `₹${lead.totalDebtAmount.toLocaleString("en-IN")}` : "—",
-        },
-      ],
-      city: [
-        {
-          type: "TEXT",
-          title: lead.city || "—",
-        },
-      ],
+      row: [{ type: "TEXT", title: String(idx + 1) }],
+      name: [{ type: "TEXT", title: lead.fullName || "—", isBold: true }],
+      phone: [{ type: "TEXT", title: lead.phone || "—" }],
+      totalOutstanding: [{ type: "TEXT", title: formatINR(lead.totalOutstandingAmount) }],
+      city: [{ type: "TEXT", title: lead.city || "—" }],
       status: [
         {
           type: "STATUS",
@@ -629,25 +673,9 @@ export default function BulkLeadImportModal({
   const skippedTableData: TableDataType = useMemo(() => {
     const list = importSummary?.skippedLeads || [];
     const rows: TableRowType[] = list.map((item) => ({
-      row: [
-        {
-          type: "TEXT",
-          title: String(item.row),
-        },
-      ],
-      name: [
-        {
-          type: "TEXT",
-          title: item.name || "—",
-          isBold: true,
-        },
-      ],
-      phone: [
-        {
-          type: "TEXT",
-          title: item.phone || "—",
-        },
-      ],
+      row: [{ type: "TEXT", title: String(item.row) }],
+      name: [{ type: "TEXT", title: item.name || "—", isBold: true }],
+      phone: [{ type: "TEXT", title: item.phone || "—" }],
       reason: [
         {
           type: "STATUS",
@@ -696,9 +724,8 @@ export default function BulkLeadImportModal({
       close="icon"
     >
       <div className="flex flex-col h-full gap-4 min-h-0">
-        {/* ── Stepper Indicator ─────────────────────────────────────── */}
+        {/* Stepper */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-3 px-2 shrink-0">
-          {/* Step 1 */}
           <div className="flex items-center gap-2">
             <span
               className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold ${
@@ -720,7 +747,6 @@ export default function BulkLeadImportModal({
 
           <div className="h-[1px] flex-1 bg-slate-200 mx-3" />
 
-          {/* Step 2 */}
           <div className="flex items-center gap-2">
             <span
               className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold ${
@@ -748,7 +774,6 @@ export default function BulkLeadImportModal({
 
           <div className="h-[1px] flex-1 bg-slate-200 mx-3" />
 
-          {/* Step 3 */}
           <div className="flex items-center gap-2">
             <span
               className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold ${
@@ -759,7 +784,7 @@ export default function BulkLeadImportModal({
                   : "bg-slate-100 text-slate-400"
               }`}
             >
-              3
+              {currentStep === "summary" ? <CheckCircleOutlined /> : "3"}
             </span>
             <span
               className={`text-xs font-medium ${
@@ -771,7 +796,7 @@ export default function BulkLeadImportModal({
           </div>
         </div>
 
-        {/* ── STEP 1: FILE UPLOAD ────────────────────────────────────── */}
+        {/* Step 1: File Upload */}
         {currentStep === "upload" && (
           <div className="flex flex-col flex-1 min-h-0 justify-between gap-4">
             <div
@@ -794,7 +819,7 @@ export default function BulkLeadImportModal({
                 Click or drag & drop Excel / CSV file here
               </p>
               <p className="text-xs text-slate-500 mt-1 mb-0">
-                Supports .xlsx, .xls, and .csv files (up to 500 leads per import)
+                Supports .xlsx, .xls, and .csv files (up to {MAX_IMPORT_ROWS.toLocaleString()} leads per import)
               </p>
             </div>
 
@@ -816,18 +841,13 @@ export default function BulkLeadImportModal({
           </div>
         )}
 
-        {/* ── STEP 2: COLUMN MAPPING ─────────────────────────────────── */}
+        {/* Step 2: Column Mapping */}
         {currentStep === "map" && file && (
           <div className="flex flex-col flex-1 min-h-0 gap-3">
-            {/* Column Mapping Table using StaticTable */}
             <div className="flex-1 min-h-0 w-full border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-              <StaticTable
-                filterKey="bulk-leads-mapping"
-                staticData={mappingTableData}
-              />
+              <StaticTable filterKey="bulk-leads-mapping" staticData={mappingTableData} />
             </div>
 
-            {/* Validation / Error Handling Banners */}
             {(!isNameMapped || !isPhoneMapped) && (
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2 text-xs text-rose-800 shrink-0">
                 <ExclamationCircleOutlined className="text-rose-500 text-sm mt-0.5 shrink-0" />
@@ -843,7 +863,6 @@ export default function BulkLeadImportModal({
               <div className="p-2.5 bg-amber-50/80 border border-amber-200/80 rounded-lg flex flex-col gap-1 text-xs text-amber-800 shrink-0">
                 {unmappedCount > 0 ? (
                   <div className="flex items-center gap-1.5">
-                    <span>⚠️</span>
                     <span>
                       <strong>{unmappedCount} Unmapped Column(s):</strong> Any unmapped column
                       will be safely ignored.
@@ -858,7 +877,6 @@ export default function BulkLeadImportModal({
               </div>
             )}
 
-            {/* Bottom Actions */}
             <div className="flex items-center justify-between pt-2 border-t border-slate-100 shrink-0">
               <ButtonField
                 type="default"
@@ -881,56 +899,42 @@ export default function BulkLeadImportModal({
           </div>
         )}
 
-        {/* ── STEP 3: PREVIEW & CONFIRM (Using StaticTable) ───────────── */}
+        {/* Step 3: Preview & Confirm */}
         {currentStep === "preview" && (
           <div className="flex flex-col flex-1 min-h-0 gap-3">
             <div className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-lg flex-wrap gap-2 text-xs shrink-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-semibold text-slate-800">Validation Results:</span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
                   {validationResult?.validCount || 0} Valid Leads
                 </span>
                 {(validationResult?.duplicateCount || 0) > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
-                    {validationResult?.duplicateCount} Duplicates (will be skipped)
+                    {validationResult?.duplicateCount} Existing / Duplicates (skipped)
                   </span>
                 )}
                 {(validationResult?.invalidCount || 0) > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold">
-                    {validationResult?.invalidCount} Invalid Rows (will be skipped)
+                    {validationResult?.invalidCount} Invalid Rows (skipped)
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
-                <LabelField className="mb-0 text-xs text-slate-600 font-medium">
-                  Assign Default Source:
-                </LabelField>
-                <div className="w-48">
-                  <SelectField
-                    id="defaultSource"
-                    name="defaultSource"
-                    control={control}
-                    className="text-xs"
-                    options={[
-                      { key: "EXCEL_IMPORT", value: "Excel Import" },
-                      { key: "OUTBOUND_CALL", value: "Outbound Call" },
-                      { key: "FACEBOOK_ADS", value: "Facebook Ads" },
-                      { key: "GOOGLE_ADS", value: "Google Ads" },
-                      { key: "WEBSITE_FORM", value: "Website Form" },
-                      { key: "PARTNER_REFERRAL", value: "Partner Referral" },
-                    ]}
-                  />
-                </div>
-              </div>
+              {duplicateLeads.length > 0 && (
+                <ButtonField
+                  type="default"
+                  size="small"
+                  onClick={handleDownloadExistingLeads}
+                  icon={<DownloadOutlined />}
+                  className="text-xs font-medium text-amber-800 border-amber-300 bg-amber-50 hover:bg-amber-100"
+                >
+                  Download Existing Leads ({duplicateLeads.length})
+                </ButtonField>
+              )}
             </div>
 
-            {/* StaticTable Preview of Mapped Leads */}
             <div className="flex-1 min-h-0 w-full border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-              <StaticTable
-                filterKey="bulk-leads-preview"
-                staticData={previewTableData}
-              />
+              <StaticTable filterKey="bulk-leads-preview" staticData={previewTableData} />
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-slate-100 shrink-0">
@@ -955,10 +959,9 @@ export default function BulkLeadImportModal({
           </div>
         )}
 
-        {/* ── STEP 4: SUMMARY & DEDUPLICATION REPORT (Enhanced UI) ─ */}
+        {/* Step 4: Summary */}
         {currentStep === "summary" && importSummary && (
           <div className="flex flex-col flex-1 min-h-0 gap-3">
-            {/* Success Hero Banner */}
             <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
@@ -969,51 +972,68 @@ export default function BulkLeadImportModal({
                     Bulk Import Processed Successfully!
                   </h4>
                   <p className="text-xs text-emerald-700 mt-0.5 mb-0">
-                    Successfully ingested <strong>{importSummary.createdCount}</strong> leads into your CRM database.
+                    Successfully ingested <strong>{importSummary.createdCount}</strong> leads into
+                    your CRM database.
                   </p>
                 </div>
               </div>
+
+              {duplicateLeads.length > 0 && (
+                <ButtonField
+                  type="default"
+                  size="small"
+                  onClick={handleDownloadExistingLeads}
+                  icon={<DownloadOutlined />}
+                  className="text-xs font-medium text-amber-800 border-amber-300 bg-amber-50 hover:bg-amber-100 shrink-0"
+                >
+                  Download Existing Leads ({duplicateLeads.length})
+                </ButtonField>
+              )}
             </div>
 
-            {/* KPI Stat Cards */}
-            <div className="grid grid-cols-4 gap-3 shrink-0">
+            <div className="grid grid-cols-3 gap-3 shrink-0">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <span className="text-[11px] text-slate-500 font-medium block">Total In Spreadsheet</span>
+                <span className="text-[11px] text-slate-500 font-medium block">
+                  Total In Spreadsheet
+                </span>
                 <span className="text-lg font-bold text-slate-800">{rawRows.length} rows</span>
               </div>
               <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg">
-                <span className="text-[11px] text-emerald-700 font-medium block">Created in CRM</span>
-                <span className="text-lg font-bold text-emerald-800">{importSummary.createdCount} leads</span>
+                <span className="text-[11px] text-emerald-700 font-medium block">
+                  Created in CRM
+                </span>
+                <span className="text-lg font-bold text-emerald-800">
+                  {importSummary.createdCount} leads
+                </span>
               </div>
               <div
                 className={`p-3 rounded-lg border ${
-                  importSummary.skippedCount > 0 ? "bg-amber-50/70 border-amber-200" : "bg-slate-50 border-slate-200"
+                  importSummary.skippedCount > 0 || duplicateLeads.length > 0
+                    ? "bg-amber-50/70 border-amber-200"
+                    : "bg-slate-50 border-slate-200"
                 }`}
               >
                 <span
                   className={`text-[11px] font-medium block ${
-                    importSummary.skippedCount > 0 ? "text-amber-700" : "text-slate-500"
+                    importSummary.skippedCount > 0 || duplicateLeads.length > 0
+                      ? "text-amber-700"
+                      : "text-slate-500"
                   }`}
                 >
-                  Skipped (Duplicates / Errors)
+                  Skipped (Existing / Errors)
                 </span>
                 <span
                   className={`text-lg font-bold ${
-                    importSummary.skippedCount > 0 ? "text-amber-800" : "text-slate-700"
+                    importSummary.skippedCount > 0 || duplicateLeads.length > 0
+                      ? "text-amber-800"
+                      : "text-slate-700"
                   }`}
                 >
-                  {importSummary.skippedCount} leads
-                </span>
-              </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <span className="text-[11px] text-slate-500 font-medium block">Source Channel</span>
-                <span className="text-sm font-semibold text-slate-800 truncate block mt-0.5">
-                  {defaultSource.replace(/_/g, " ")}
+                  {importSummary.skippedCount + duplicateLeads.length} leads
                 </span>
               </div>
             </div>
 
-            {/* Tab switch between Created Leads and Skipped Leads */}
             <div className="flex items-center justify-between border-b border-slate-200 shrink-0 pb-1">
               <div className="flex items-center gap-2">
                 <button
@@ -1043,38 +1063,16 @@ export default function BulkLeadImportModal({
               </div>
             </div>
 
-            {/* Content Table Area */}
             <div className="flex-1 min-h-0 w-full border border-slate-200 rounded-lg overflow-hidden flex flex-col">
               {summaryTab === "created" ? (
-                <StaticTable
-                  filterKey="bulk-leads-created-summary"
-                  staticData={createdTableData}
-                />
+                <StaticTable filterKey="bulk-leads-created-summary" staticData={createdTableData} />
               ) : (
-                <StaticTable
-                  filterKey="bulk-leads-skipped-summary"
-                  staticData={skippedTableData}
-                />
+                <StaticTable filterKey="bulk-leads-skipped-summary" staticData={skippedTableData} />
               )}
             </div>
 
-            {/* Bottom Actions */}
             <div className="flex items-center justify-between pt-2 border-t border-slate-100 shrink-0">
-              <ButtonField
-                type="default"
-                onClick={() => {
-                  setCurrentStep("upload");
-                  setFile(null);
-                  setColumns([]);
-                  setRawRows([]);
-                  setColumnMapping({});
-                  setValidationResult(null);
-                  setImportSummary(null);
-                  setSummaryTab("created");
-                  reset();
-                }}
-                icon={<InboxOutlined />}
-              >
+              <ButtonField type="default" onClick={resetImportState} icon={<InboxOutlined />}>
                 Import Another File
               </ButtonField>
               <ButtonField

@@ -43,6 +43,7 @@ export default function LeadCrudPage() {
   });
 
   const leadData = (fetchResponse as any)?.data;
+  const isConverted = isEditing && leadData?.status === "CONVERTED";
 
   const assignedInitialValue = useMemo(
     () =>
@@ -66,6 +67,7 @@ export default function LeadCrudPage() {
   }, [leadData, isEditing, reset]);
 
   const onSubmit = async (values: LeadSchema) => {
+    if (isConverted) return;
     setIsSaving(true);
     setSubmitStatus(null);
 
@@ -127,10 +129,17 @@ export default function LeadCrudPage() {
                 />
               </div>
             ) : (
-              <LeadDetails
-                canAssign={canAssign}
-                assignedInitialValue={assignedInitialValue}
-              />
+              <>
+                {isConverted && (
+                  <div className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-medium text-emerald-800">
+                    This lead is converted. Details are read-only and cannot be updated.
+                  </div>
+                )}
+                <LeadDetails
+                  canAssign={canAssign}
+                  assignedInitialValue={assignedInitialValue}
+                />
+              </>
             )}
           </div>
 
@@ -147,15 +156,17 @@ export default function LeadCrudPage() {
             >
               Cancel
             </ButtonField>
-            <ButtonField
-              type="primary"
-              htmlType="submit"
-              loading={isSaving}
-              disabled={!isDirty && isEditing}
-              className="min-w-[150px] rounded-lg shadow-sm"
-            >
-              {isEditing ? "Update Details" : "Create Lead"}
-            </ButtonField>
+            {!isConverted && (
+              <ButtonField
+                type="primary"
+                htmlType="submit"
+                loading={isSaving}
+                disabled={!isDirty && isEditing}
+                className="min-w-[150px] rounded-lg shadow-sm"
+              >
+                {isEditing ? "Update Details" : "Create Lead"}
+              </ButtonField>
+            )}
           </div>
         </form>
       </FormProvider>

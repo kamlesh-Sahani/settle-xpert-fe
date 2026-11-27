@@ -37,16 +37,14 @@ export const agreementSchema = z.object({
     .or(z.literal("")),
   startDate: z.string().nullable().optional().or(z.literal("")),
   fullAddress: z.string().trim().max(500).nullable().optional().or(z.literal("")),
-  duration: z
-    .string()
-    .trim()
-    .min(1, "Agreement duration is required")
-    .max(80, "Duration must be at most 80 characters"),
-  resolutionDuration: z
-    .string()
-    .trim()
-    .min(1, "Resolution duration is required")
-    .max(80, "Resolution duration must be at most 80 characters"),
+  duration: z.coerce
+    .number({ message: "Agreement duration is required" })
+    .int("Agreement duration must be a whole number")
+    .min(1, "Agreement duration must be at least 1 month"),
+  resolutionDuration: z.coerce
+    .number({ message: "Resolution duration is required" })
+    .int("Resolution duration must be a whole number")
+    .min(1, "Resolution duration must be at least 1 month"),
   consultingFees: z.coerce
     .number({ message: "Consultancy fees is required" })
     .min(0, "Consultancy fees cannot be negative"),
@@ -76,8 +74,8 @@ export const agreementDefaultValues: AgreementSchema = {
   email: "",
   startDate: "",
   fullAddress: "",
-  duration: "",
-  resolutionDuration: "",
+  duration: 0,
+  resolutionDuration: 0,
   consultingFees: 0,
   monthlyIncome: 0,
   executedDate: "",
@@ -138,14 +136,25 @@ export function buildAgreementPayload(
     },
     lenders: selectedLenders,
     agreement: {
-      duration: values.duration.trim(),
-      resolutionDuration: values.resolutionDuration.trim(),
+      duration: Number(values.duration) || 0,
+      resolutionDuration: Number(values.resolutionDuration) || 0,
       consultingFees: Number(values.consultingFees) || 0,
       monthlyIncome: Number(values.monthlyIncome) || 0,
       startDate: values.startDate || null,
       executedDate: values.executedDate || null,
     },
   };
+}
+
+function parseDurationNumber(val: unknown): number {
+  if (typeof val === "number" && !Number.isNaN(val)) {
+    return Math.max(0, Math.trunc(val));
+  }
+  if (typeof val === "string") {
+    const match = val.match(/\d+/);
+    if (match) return Number(match[0]) || 0;
+  }
+  return 0;
 }
 
 export function mapLeadInfoToAgreementForm(
@@ -181,8 +190,8 @@ export function mapLeadInfoToAgreementForm(
       email: personal.email || "",
       startDate: agreement.startDate || "",
       fullAddress: personal.fullAddress || "",
-      duration: agreement.duration || "",
-      resolutionDuration: agreement.resolutionDuration || "",
+      duration: parseDurationNumber(agreement.duration),
+      resolutionDuration: parseDurationNumber(agreement.resolutionDuration),
       consultingFees: Number(agreement.consultingFees) || 0,
       monthlyIncome: Number(financial.monthlyIncome) || 0,
       executedDate: agreement.executedDate || "",
