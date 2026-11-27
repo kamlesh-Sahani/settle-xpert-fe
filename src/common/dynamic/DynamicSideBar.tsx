@@ -25,6 +25,7 @@ import { employeeApi } from "@/common/utils/api";
 import { isString, isNotEmptyArray } from "@/common/utils/main.utils";
 import DynamicConfirmationModal from "./DynamicConfirmationModal";
 import { useNavigationStore } from "@/store/useNavigationStore";
+import { BRAND_THEMES, useThemeStore } from "@/store/theme/theme.store";
 import { APP_CONFIG } from "@/config/app.config";
 import BrandLogo from "@/common/basic/BrandLogo";
 import classNames from "classnames";
@@ -342,6 +343,15 @@ const DynamicSideBarContent: React.FC<DynamicSideBarProps> = ({
       : (parts[0]?.[0]?.toUpperCase() || "");
   }, [employee?.name]);
 
+  const { primaryColor, setTheme } = useThemeStore();
+
+  const handleSelectBrandTheme = (theme: (typeof BRAND_THEMES)[number]) => {
+    const isDark =
+      typeof document !== "undefined" &&
+      document.documentElement.classList.contains("dark");
+    setTheme(theme.primary, isDark ? theme.darkSidebar : theme.sidebar, theme.name);
+  };
+
   const popoverContent = (
     <div className="flex flex-col w-[268px] overflow-hidden rounded-xl bg-white text-slate-800">
       <div className="p-3.5 pb-3">
@@ -522,6 +532,37 @@ const DynamicSideBarContent: React.FC<DynamicSideBarProps> = ({
                   {modules?.find((m) => m.key === currentModule)?.label}
                 </div>
                 <ExchangeIcon className="text-sidebar-text text-xl font-bold" />
+              </div>
+              <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-sidebar-border bg-sidebar-bg">
+                <span className="text-xs font-bold text-sidebar-text-muted">
+                  Brand Theme
+                </span>
+                <div className="flex items-center gap-2">
+                  {BRAND_THEMES.map((theme) => {
+                    const active =
+                      primaryColor.toLowerCase() === theme.primary.toLowerCase();
+                    return (
+                      <Tooltip
+                        key={theme.id}
+                        title={`${theme.name} — ${theme.label}`}
+                        placement="top"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectBrandTheme(theme)}
+                          aria-label={`Switch to ${theme.name}`}
+                          className={classNames(
+                            "w-5 h-5 rounded-full border-2 transition-transform cursor-pointer",
+                            active
+                              ? "border-slate-900 dark:border-white scale-110 ring-2 ring-primary/25"
+                              : "border-white/80 hover:scale-110 opacity-85 hover:opacity-100"
+                          )}
+                          style={{ backgroundColor: theme.primary }}
+                        />
+                      </Tooltip>
+                    );
+                  })}
+                </div>
               </div>
               <div
                 onClick={onProfileSettingClick}

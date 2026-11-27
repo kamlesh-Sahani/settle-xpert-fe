@@ -2,15 +2,84 @@ import adjustColor from "@/common/utils/adjsutColor.utils";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+export const BRAND_THEMES = [
+  {
+    id: "orange",
+    name: "SettleXpert Orange",
+    label: "Financial Freedom",
+    primary: "#FF6B01",
+    sidebar: "#FFF4EC",
+    darkSidebar: "#260E02",
+  },
+  {
+    id: "green",
+    name: "SettleXpert Green",
+    label: "Growth & Recovery",
+    primary: "#18C95F",
+    sidebar: "#E7EBEA",
+    darkSidebar: "#0E1E14",
+  },
+  {
+    id: "blue",
+    name: "SettleXpert Blue",
+    label: "Trust & Protection",
+    primary: "#0038C1",
+    sidebar: "#EEF4FF",
+    darkSidebar: "#071433",
+  },
+] as const;
+
+export const FONT_OPTIONS = [
+  {
+    id: "plus-jakarta",
+    name: "Plus Jakarta Sans",
+    subtitle: "Geometric & Modern",
+    cssVar: "var(--font-plus-jakarta-sans)",
+  },
+  {
+    id: "inter",
+    name: "Inter",
+    subtitle: "Clean & Neutral",
+    cssVar: "var(--font-inter)",
+  },
+  {
+    id: "ibm-plex",
+    name: "IBM Plex Sans",
+    subtitle: "Crisp & Structured",
+    cssVar: "var(--font-ibm-plex-sans)",
+  },
+  {
+    id: "dm-sans",
+    name: "DM Sans",
+    subtitle: "Friendly & Readable",
+    cssVar: "var(--font-dm-sans)",
+  },
+] as const;
+
+const FONT_FALLBACK_STACK =
+  'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+
+const applyFontVar = (fontId?: string) => {
+  const opt = FONT_OPTIONS.find((f) => f.id === fontId) || FONT_OPTIONS[0];
+  if (typeof document !== "undefined") {
+    document.documentElement.style.setProperty(
+      "--font-sans",
+      `${opt.cssVar}, ${FONT_FALLBACK_STACK}`
+    );
+  }
+};
+
 type ThemeState = {
   themeName?: string;
   primaryColor: string;
   sidebarColor: string;
+  fontId: string;
   hydrated: boolean;
   setHydrated: (state: boolean) => void;
   setPrimaryColor: (color: string) => void;
   setSidebarColor: (color: string) => void;
   setTheme: (primary: string, sidebar: string, name?: string) => void;
+  setFont: (fontId: string) => void;
 };
 
 // Simple color scale generation
@@ -54,9 +123,15 @@ export const useThemeStore = create<ThemeState>()(
       themeName: "Light Blush",
       primaryColor: "#e62e4d",
       sidebarColor: "#fdebee",
+      fontId: "plus-jakarta",
       hydrated: false,
 
       setHydrated: (state) => set({ hydrated: state }),
+
+      setFont: (fontId) => {
+        applyFontVar(fontId);
+        set({ fontId });
+      },
 
       setPrimaryColor: (color) => {
         const hoverColor = adjustColor(color, -20);
@@ -126,6 +201,8 @@ export const useThemeStore = create<ThemeState>()(
           setCSSVar("--sidebar-border", sidebarScale.border);
           setCSSVar("--sidebar-text", sidebarScale.textPrimary);
           setCSSVar("--sidebar-text-muted", sidebarScale.textSecondary);
+
+          applyFontVar(state.fontId);
 
           state.setHydrated(true);
         }

@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
 import { ColorPicker, App, Tooltip } from "antd";
 
 import { useStore } from "@/store/useStore";
-import { useThemeStore } from "@/store/theme/theme.store";
+import { BRAND_THEMES, FONT_OPTIONS, useThemeStore } from "@/store/theme/theme.store";
 import { useEmployeeStore } from "@/store/employee.store";
 import classNames from "classnames";
 import DynamicHeader from "@/common/dynamic/DynamicHeader";
@@ -70,6 +70,7 @@ const profileSchema = z.object({
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
 const PREDEFINED_LIGHT_THEMES = [
+    ...BRAND_THEMES.map((t) => ({ name: t.name, sidebar: t.sidebar, primary: t.primary })),
     { name: 'Mint Green', sidebar: '#F0FFFB', primary: '#3AAB82' },
     { name: 'Soft Crimson', sidebar: '#fad7dd', primary: '#e62e4d' },
     { name: 'Light Blush', sidebar: '#fdebee', primary: '#e62e4d' },
@@ -77,6 +78,7 @@ const PREDEFINED_LIGHT_THEMES = [
 ];
 
 const PREDEFINED_DARK_THEMES = [
+    ...BRAND_THEMES.map((t) => ({ name: `${t.name} (Dark)`, sidebar: t.darkSidebar, primary: t.primary })),
     { name: 'Mint Green (Dark)', sidebar: '#022a22', primary: '#3AAB82' },
     { name: 'Soft Crimson (Dark)', sidebar: '#2e0b12', primary: '#e62e4d' },
     { name: 'Light Blush (Dark)', sidebar: '#1a1012', primary: '#e62e4d' },
@@ -93,7 +95,7 @@ const extractUrl = (fileVal: any): string => {
 
 export default function ProfilePage() {
     const { tenantSettings, setTenantSettings } = useStore();
-    const { primaryColor, setPrimaryColor, sidebarColor, setSidebarColor, setTheme } = useThemeStore();
+    const { primaryColor, setPrimaryColor, sidebarColor, setSidebarColor, setTheme, fontId, setFont } = useThemeStore();
     const { employee, permissions, setEmployeeData } = useEmployeeStore();
     const { message } = App.useApp();
     const [isLoading, setIsLoading] = React.useState(false);
@@ -570,7 +572,53 @@ export default function ProfilePage() {
         };
 
         return (
-            <div className="flex flex-col animate-in fade-in duration-300 w-full pt-4 gap-12 pb-10">
+            <div className="flex flex-col animate-in fade-in duration-300 w-full pt-4 gap-10 pb-10">
+                {/* App Font Family */}
+                <div className="flex flex-col gap-4 pb-8 border-b border-border">
+                    <div>
+                        <h4 className="font-semibold text-text-primary text-base">App Typography</h4>
+                        <p className="text-xs text-text-secondary mt-0.5">Choose a font family for the interface.</p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 max-w-4xl">
+                        {FONT_OPTIONS.map((font) => {
+                            const isSelected = (fontId || "plus-jakarta") === font.id;
+                            return (
+                                <button
+                                    key={font.id}
+                                    type="button"
+                                    disabled={isThemeDisabled}
+                                    onClick={() => setFont(font.id)}
+                                    style={{ fontFamily: font.cssVar }}
+                                    className={classNames(
+                                        "flex flex-col items-start gap-1.5 p-4 rounded-xl border-2 text-left transition-all duration-200 bg-background",
+                                        isThemeDisabled
+                                            ? "opacity-40 cursor-not-allowed border-border"
+                                            : "cursor-pointer",
+                                        isSelected && !isThemeDisabled
+                                            ? "border-primary ring-4 ring-primary/10 shadow-sm"
+                                            : !isThemeDisabled
+                                                ? "border-border hover:border-primary/50 hover:shadow-sm"
+                                                : ""
+                                    )}
+                                >
+                                    <span className="text-xl font-bold text-text-primary leading-none">
+                                        Aa
+                                    </span>
+                                    <span className={classNames(
+                                        "text-sm font-semibold mt-1",
+                                        isSelected ? "text-primary" : "text-text-primary"
+                                    )}>
+                                        {font.name}
+                                    </span>
+                                    <span className="text-xs text-text-secondary">
+                                        {font.subtitle}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
                 {/* Theme Mode */}
                 <div className="flex flex-col gap-3">
                     <div>

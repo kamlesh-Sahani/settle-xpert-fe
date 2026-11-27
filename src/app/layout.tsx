@@ -4,12 +4,30 @@ import AntdProviders from "@/common/utils/AntdProviders";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import MainLayout from "./MainLayout";
 
-import { IBM_Plex_Sans } from "next/font/google";
+import { Plus_Jakarta_Sans, Inter, IBM_Plex_Sans, DM_Sans } from "next/font/google";
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700", "800"],
+  variable: "--font-plus-jakarta-sans",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
+  variable: "--font-inter",
+});
 
 const ibmPlexSans = IBM_Plex_Sans({
   subsets: ["latin"],
-  weight: ["100", "200", "300", "400", "500", "600", "700"],
+  weight: ["300", "400", "500", "600", "700"],
   variable: "--font-ibm-plex-sans",
+});
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
+  variable: "--font-dm-sans",
 });
 
 
@@ -29,7 +47,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={ibmPlexSans.variable}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${plusJakartaSans.variable} ${inter.variable} ${ibmPlexSans.variable} ${dmSans.variable}`}
+    >
       <body
         suppressHydrationWarning
         className="font-sans antialiased bg-background text-text-primary min-h-screen"

@@ -1,8 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { Checkbox, Input, InputNumber, Select, Spin } from "antd";
-import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import { App, Checkbox, Input, InputNumber, Select, Spin } from "antd";
+import {
+  DeleteOutlined,
+  PlusOutlined,
+  SnippetsOutlined,
+} from "@ant-design/icons";
 import { useFormContext } from "react-hook-form";
 import api from "@/common/utils/api";
 import LabelField from "@/common/form/LabelField";
@@ -16,9 +20,14 @@ import ButtonField from "@/common/basic/ButtonField";
 import {
   AgreementLenderRow,
   AgreementSchema,
+  isPresetLoanType,
   loanTypeOptions,
   mapLeadInfoToAgreementForm,
+  mergeLendersByName,
+  parseBulkLendersInput,
 } from "../agreement.utils";
+import AgreementBodyEditor from "./AgreementBodyEditor";
+import BulkLenderModal from "./BulkLenderModal";
 
 interface AgreementFormProps {
   isFormDisabled: boolean;
@@ -27,6 +36,15 @@ interface AgreementFormProps {
   leadInitialValue?: { key: string; value: string } | null;
   lenders: AgreementLenderRow[];
   setLenders: React.Dispatch<React.SetStateAction<AgreementLenderRow[]>>;
+  agreementBody: string;
+  setAgreementBody: React.Dispatch<React.SetStateAction<string>>;
+  defaultBodyTemplate: string;
+  agreementFooter: string;
+  setAgreementFooter: React.Dispatch<React.SetStateAction<string>>;
+  defaultFooterTemplate: string;
+  onUpdateTemplate: (field: "body" | "footer") => void;
+  updatingTemplateField: "body" | "footer" | null;
+  isTemplateLoaded: boolean;
 }
 
 export default function AgreementForm({
@@ -36,9 +54,37 @@ export default function AgreementForm({
   leadInitialValue = null,
   lenders,
   setLenders,
+  agreementBody,
+  setAgreementBody,
+  defaultBodyTemplate,
+  agreementFooter,
+  setAgreementFooter,
+  defaultFooterTemplate,
+  onUpdateTemplate,
+  updatingTemplateField,
+  isTemplateLoaded,
 }: AgreementFormProps) {
+  const { message } = App.useApp();
   const { control, reset } = useFormContext<AgreementSchema>();
   const [loadingLeadInfo, setLoadingLeadInfo] = useState(false);
+  const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+
+  const handleApplyBulkLenders = (incoming: AgreementLenderRow[]) => {
+    const merged = mergeLendersByName(lenders, incoming);
+    setLenders(merged.lenders);
+
+    const parts: string[] = [];
+    if (merged.added > 0) {
+      parts.push(`Added ${merged.added} new lender${merged.added > 1 ? "s" : ""}`);
+    }
+    if (merged.updatedNames.length > 0) {
+      const shown = merged.updatedNames.slice(0, 3).join(", ");
+      const extra =
+        merged.updatedNames.length > 3 ? ` +${merged.updatedNames.length - 3} more` : "";
+      parts.push(`updated ${merged.updatedNames.length} existing (${shown}${extra})`);
+    }
+    message.success(parts.join(", ") || "Lenders updated");
+  };
 
   const handleLeadSelect = async ({ value }: { value: string }) => {
     onLeadInfoStatusChange(false);
@@ -95,11 +141,11 @@ export default function AgreementForm({
     .reduce((sum, l) => sum + Number(l.outstandingAmount || 0), 0);
 
   return (
-    <div className="w-full max-w-[536px] flex flex-col gap-8 pb-6">
+    <div className="w-full max-w-5xl flex flex-col gap-8 pb-6">
       {/* Section 1: Lead Selection */}
       <section>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
-          <div className="flex flex-col sm:col-span-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
+          <div className="flex flex-col">
             <div className="flex items-center gap-2">
               <LabelField required htmlFor="leadId">
                 Select Lead
@@ -124,7 +170,7 @@ export default function AgreementForm({
         <h3 className="text-base font-bold text-text-primary mb-4">
           Personal Details
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
           <div className="flex flex-col">
             <LabelField required htmlFor="fullName">
               Full Name
@@ -138,7 +184,9 @@ export default function AgreementForm({
           </div>
 
           <div className="flex flex-col">
-            <LabelField htmlFor="panNumber">PAN Number</LabelField>
+            <LabelField required htmlFor="panNumber">
+              PAN Number
+            </LabelField>
             <InputField
               id="panNumber"
               control={control as any}
@@ -192,7 +240,7 @@ export default function AgreementForm({
             />
           </div>
 
-          <div className="flex flex-col sm:col-span-2">
+          <div className="flex flex-col sm:col-span-2 lg:col-span-3">
             <LabelField htmlFor="fullAddress">Full Address</LabelField>
             <TextAreaField
               id="fullAddress"
@@ -207,23 +255,55 @@ export default function AgreementForm({
 
       {/* Section 3: Lender Details */}
       <section className="border-t border-border pt-6">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h3 className="text-base font-bold text-text-primary m-0">
             Lender Details ({lenders.filter((l) => l.selected).length} selected)
           </h3>
-          <ButtonField
-            type="default"
-            size="small"
-            icon={<PlusOutlined />}
-            onClick={handleAddLender}
-            disabled={isFormDisabled}
-            className="h-8 px-3 rounded-lg text-xs font-medium"
-          >
-            Add Lender
-          </ButtonField>
+          <div className="flex items-center gap-2">
+            <ButtonField
+              type="default"
+              size="small"
+              icon={<SnippetsOutlined />}
+              onClick={() => setIsBulkModalOpen(true)}
+              disabled={isFormDisabled}
+              className="h-8 px-3 rounded-lg text-xs font-medium"
+            >
+              Bulk Add
+            </ButtonField>
+            <ButtonField
+              type="default"
+              size="small"
+              icon={<PlusOutlined />}
+              onClick={handleAddLender}
+              disabled={isFormDisabled}
+              className="h-8 px-3 rounded-lg text-xs font-medium"
+            >
+              Add Lender
+            </ButtonField>
+          </div>
         </div>
 
-        <div className="overflow-x-auto border border-border rounded-lg">
+        <div
+          tabIndex={isFormDisabled ? -1 : 0}
+          onPasteCapture={(e) => {
+            if (isFormDisabled) return;
+            const pastedText = e.clipboardData?.getData("text") || "";
+            const trimmed = pastedText.trim();
+            const looksBulk =
+              trimmed.includes("\n") ||
+              trimmed.includes("\t") ||
+              trimmed.startsWith("[") ||
+              trimmed.includes("```");
+            if (!looksBulk) return;
+
+            const res = parseBulkLendersInput(trimmed);
+            if (res.lenders.length > 0) {
+              e.preventDefault();
+              handleApplyBulkLenders(res.lenders);
+            }
+          }}
+          className="overflow-x-auto border border-border rounded-lg outline-none focus-within:ring-1 focus-within:ring-primary/30 focus:ring-1 focus:ring-primary/30"
+        >
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/90 border-b border-border text-xs font-semibold text-text-secondary">
@@ -268,16 +348,58 @@ export default function AgreementForm({
                       className="h-9 rounded-md"
                     />
                   </td>
-                  <td className="py-2.5 px-3.5 min-w-[150px]">
-                    <Select
-                      value={item.loanType}
-                      disabled={isFormDisabled}
-                      onChange={(val) =>
-                        handleUpdateLender(index, "loanType", val)
-                      }
-                      options={loanTypeOptions}
-                      className="w-full h-9"
-                    />
+                  <td className="py-2.5 px-3.5 min-w-[170px] align-top">
+                    {(() => {
+                      const isCustom =
+                        Boolean(item.isCustom) ||
+                        (item.loanType !== "" && !isPresetLoanType(item.loanType));
+                      return (
+                        <div className="flex flex-col gap-2">
+                          <Select
+                            value={isCustom ? "Custom" : item.loanType}
+                            disabled={isFormDisabled}
+                            onChange={(val) => {
+                              if (val === "Custom") {
+                                setLenders((prev) =>
+                                  prev.map((row, idx) =>
+                                    idx === index
+                                      ? {
+                                          ...row,
+                                          isCustom: true,
+                                          loanType: isPresetLoanType(row.loanType)
+                                            ? ""
+                                            : row.loanType,
+                                        }
+                                      : row
+                                  )
+                                );
+                              } else {
+                                setLenders((prev) =>
+                                  prev.map((row, idx) =>
+                                    idx === index
+                                      ? { ...row, isCustom: false, loanType: val }
+                                      : row
+                                  )
+                                );
+                              }
+                            }}
+                            options={loanTypeOptions}
+                            className="w-full h-9"
+                          />
+                          {isCustom && (
+                            <Input
+                              value={item.loanType}
+                              disabled={isFormDisabled}
+                              onChange={(e) =>
+                                handleUpdateLender(index, "loanType", e.target.value)
+                              }
+                              placeholder="Enter custom loan type"
+                              className="h-9 rounded-md"
+                            />
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="py-2.5 px-3.5 min-w-[150px]">
                     <InputNumber
@@ -356,13 +478,25 @@ export default function AgreementForm({
         <h3 className="text-base font-bold text-text-primary mb-4">
           Agreement Details
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
           <div className="flex flex-col">
             <LabelField required htmlFor="duration">
               Agreement Duration
             </LabelField>
             <InputField
               id="duration"
+              control={control as any}
+              disabled={isFormDisabled}
+              placeholder="e.g. 12 Months"
+            />
+          </div>
+
+          <div className="flex flex-col">
+            <LabelField required htmlFor="resolutionDuration">
+              Resolution Duration
+            </LabelField>
+            <InputField
+              id="resolutionDuration"
               control={control as any}
               disabled={isFormDisabled}
               placeholder="e.g. 12 Months"
@@ -419,6 +553,39 @@ export default function AgreementForm({
           </div>
         </div>
       </section>
+
+      {/* Section 5: Agreement Body */}
+      <AgreementBodyEditor
+        key={isTemplateLoaded ? "body-loaded" : "body-loading"}
+        value={agreementBody}
+        onChange={setAgreementBody}
+        onReset={() => setAgreementBody(defaultBodyTemplate)}
+        isDefault={agreementBody === defaultBodyTemplate}
+        onUpdateTemplate={() => onUpdateTemplate("body")}
+        updatingTemplate={updatingTemplateField === "body"}
+        disabled={isFormDisabled}
+      />
+
+      {/* Section 6: Agreement Footer */}
+      <AgreementBodyEditor
+        key={isTemplateLoaded ? "footer-loaded" : "footer-loading"}
+        title="Agreement Footer"
+        description="Shown at the bottom of every page in the generated PDF"
+        compact
+        isFooter
+        value={agreementFooter}
+        onChange={setAgreementFooter}
+        onReset={() => setAgreementFooter(defaultFooterTemplate)}
+        isDefault={agreementFooter === defaultFooterTemplate}
+        onUpdateTemplate={() => onUpdateTemplate("footer")}
+        updatingTemplate={updatingTemplateField === "footer"}
+        disabled={isFormDisabled}
+      />
+      <BulkLenderModal
+        isOpen={isBulkModalOpen}
+        onClose={() => setIsBulkModalOpen(false)}
+        onImport={handleApplyBulkLenders}
+      />
     </div>
   );
 }

@@ -47,6 +47,7 @@ interface FinancialInfo {
 
 interface AgreementInfo {
   duration?: string;
+  resolutionDuration?: string;
   consultingFees?: number;
   executedDate?: string;
 }
@@ -471,13 +472,20 @@ export default function LeadDetailView({ leadId }: { leadId?: string }) {
               {/* Section 3: Agreement Details (only when backend sends agreement data) */}
               {agreement &&
                 (hasText(agreement.duration) ||
+                  hasText(agreement.resolutionDuration) ||
                   hasNumber(agreement.consultingFees) ||
                   hasText(agreement.executedDate)) && (
                   <section className="border-t border-border pt-6">
                     <SectionHeading title="Agreement Details" />
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
                       {hasText(agreement.duration) && (
-                        <DetailField label="Duration" value={agreement.duration} />
+                        <DetailField label="Agreement Duration" value={agreement.duration} />
+                      )}
+                      {hasText(agreement.resolutionDuration) && (
+                        <DetailField
+                          label="Resolution Duration"
+                          value={agreement.resolutionDuration}
+                        />
                       )}
                       {hasNumber(agreement.consultingFees) && (
                         <DetailField

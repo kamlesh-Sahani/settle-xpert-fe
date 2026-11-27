@@ -26,7 +26,6 @@ function ModalHeader({
   className,
 }: ModalHeaderProps) {
   const showClose = !hideCloseButton && (close === "icon" || close === "text");
-  console.log({ close })
 
   return (
     <div className={classNames(styles.modal__header, className)}>

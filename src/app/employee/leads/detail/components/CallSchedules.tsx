@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import dayjs from "dayjs";
-import { App, DatePicker, Input, Select } from "antd";
+import { App, DatePicker, Input, Select, Tooltip } from "antd";
 import { CalendarOutlined, PlusOutlined } from "@ant-design/icons";
 import LabelField from "@/common/form/LabelField";
 import ButtonField from "@/common/basic/ButtonField";
@@ -135,13 +135,6 @@ export default function CallSchedules({
   const [completeRemark, setCompleteRemark] = useState("");
   const [isCompleting, setIsCompleting] = useState(false);
 
-  // Reschedule modal state
-  const [rescheduleTarget, setRescheduleTarget] = useState<CallScheduleItem | null>(null);
-  const [rescheduleDate, setRescheduleDate] = useState("");
-  const [reschedulePriority, setReschedulePriority] = useState<string>("MEDIUM");
-  const [rescheduleRemark, setRescheduleRemark] = useState("");
-  const [isRescheduling, setIsRescheduling] = useState(false);
-
   const { pendingCalls, historyCalls } = useMemo(() => {
     const pending: CallScheduleItem[] = [];
     const history: CallScheduleItem[] = [];
@@ -163,6 +156,8 @@ export default function CallSchedules({
     return { pendingCalls: pending, historyCalls: history };
   }, [callSchedules]);
 
+  const hasPendingCall = pendingCalls.length > 0;
+
   const resetScheduleModal = () => {
     if (isCreating) return;
     setIsScheduleOpen(false);
@@ -183,7 +178,7 @@ export default function CallSchedules({
 
     setIsCreating(true);
     try {
-      await api.post("/api/v1/lead/follow-up/create", {
+      await api.post("/api/v1/lead/call-schedule/create", {
         leadId,
         date: scheduleDate,
         priority: schedulePriority,
@@ -216,7 +211,7 @@ export default function CallSchedules({
 
     setIsCompleting(true);
     try {
-      await api.post("/api/v1/lead/follow-up/status", {
+      await api.post("/api/v1/lead/call-schedule/status", {
         leadId,
         scheduleId: completeTarget.id,
         status: "COMPLETED",
@@ -236,42 +231,6 @@ export default function CallSchedules({
     }
   };
 
-  const openRescheduleModal = (item: CallScheduleItem) => {
-    setRescheduleTarget(item);
-    setRescheduleDate(item.date || "");
-    setReschedulePriority((item.priority || "MEDIUM").toUpperCase());
-    setRescheduleRemark(item.remark || "");
-  };
-
-  const handleConfirmReschedule = async () => {
-    if (!leadId || !rescheduleTarget?.id) return;
-    if (!rescheduleDate) {
-      message.warning("Please select a new call date and time");
-      return;
-    }
-
-    setIsRescheduling(true);
-    try {
-      await api.post("/api/v1/lead/follow-up/status", {
-        leadId,
-        scheduleId: rescheduleTarget.id,
-        status: "PENDING",
-        date: rescheduleDate,
-        priority: reschedulePriority,
-        remark: rescheduleRemark.trim(),
-      });
-      message.success("Call rescheduled successfully");
-      setRescheduleTarget(null);
-      setRescheduleDate("");
-      setRescheduleRemark("");
-      onRefresh?.();
-    } catch (err) {
-      message.error(responseError(err));
-    } finally {
-      setIsRescheduling(false);
-    }
-  };
-
   return (
     <aside className="w-full h-full bg-white border border-slate-200/90 rounded-lg flex flex-col overflow-hidden">
       {/* Header */}
@@ -280,15 +239,26 @@ export default function CallSchedules({
           Call Schedules ({callSchedules.length})
         </h3>
         {canUpdate && (
-          <ButtonField
-            type="primary"
-            size="small"
-            icon={<PlusOutlined className="text-[11px]" />}
-            onClick={() => setIsScheduleOpen(true)}
-            className="h-8 px-3 rounded-lg text-xs font-medium flex items-center gap-1"
+          <Tooltip
+            title={
+              hasPendingCall
+                ? "Complete the pending call before scheduling a new one"
+                : undefined
+            }
           >
-            Schedule Call
-          </ButtonField>
+            <span>
+              <ButtonField
+                type="primary"
+                size="small"
+                icon={<PlusOutlined className="text-[11px]" />}
+                onClick={() => setIsScheduleOpen(true)}
+                disabled={hasPendingCall}
+                className="h-8 px-3 rounded-lg text-xs font-medium flex items-center gap-1"
+              >
+                Schedule Call
+              </ButtonField>
+            </span>
+          </Tooltip>
         )}
       </div>
 
@@ -341,13 +311,6 @@ export default function CallSchedules({
                             className="text-xs font-medium text-blue-600 hover:text-blue-700 bg-transparent border-0 p-0 cursor-pointer"
                           >
                             Complete
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openRescheduleModal(item)}
-                            className="text-xs font-medium text-slate-500 hover:text-slate-800 bg-transparent border-0 p-0 cursor-pointer"
-                          >
-                            Reschedule
                           </button>
                         </div>
                       )}
@@ -530,72 +493,6 @@ export default function CallSchedules({
             </ButtonField>
             <ButtonField type="primary" loading={isCompleting} onClick={handleConfirmComplete}>
               Mark Complete
-            </ButtonField>
-          </div>
-        </div>
-      </DynamicModal>
-
-      {/* Reschedule Call Modal */}
-      <DynamicModal
-        isOpen={Boolean(rescheduleTarget)}
-        onClose={() => {
-          if (!isRescheduling) setRescheduleTarget(null);
-        }}
-        title={
-          <div className="flex items-center gap-2">
-            <CalendarOutlined className="text-primary" />
-            <span className="font-semibold text-base">Reschedule Call</span>
-          </div>
-        }
-        className="!w-[500px] !max-w-[95vw]"
-      >
-        <div className="flex flex-col gap-4 p-2">
-          <div className="flex flex-col gap-1.5">
-            <LabelField required>New Call Date & Time</LabelField>
-            <DatePicker
-              showTime={{ format: "hh:mm A", use12Hours: true }}
-              format="DD/MM/YYYY hh:mm A"
-              placeholder="Select new call date & time"
-              value={rescheduleDate ? dayjs(rescheduleDate) : null}
-              onChange={(d) => setRescheduleDate(d ? d.toISOString() : "")}
-              className="w-full h-10 rounded-lg"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <LabelField>Priority</LabelField>
-            <Select
-              options={PRIORITY_OPTIONS}
-              value={reschedulePriority}
-              onChange={(val) => setReschedulePriority(val)}
-              className="w-full h-10"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <LabelField>
-              Remark <span className="text-slate-400 font-normal">(Optional)</span>
-            </LabelField>
-            <TextArea
-              rows={3}
-              maxLength={1000}
-              value={rescheduleRemark}
-              onChange={(e) => setRescheduleRemark(e.target.value)}
-              placeholder="Reason or note for rescheduling..."
-              className="rounded-lg text-xs"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <ButtonField
-              type="default"
-              onClick={() => setRescheduleTarget(null)}
-              disabled={isRescheduling}
-            >
-              Cancel
-            </ButtonField>
-            <ButtonField type="primary" loading={isRescheduling} onClick={handleConfirmReschedule}>
-              Confirm Reschedule
             </ButtonField>
           </div>
         </div>
