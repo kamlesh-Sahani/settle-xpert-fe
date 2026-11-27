@@ -2,6 +2,7 @@ import { Form, InputNumber, Space } from "antd";
 import { FieldConfig } from "@/types/formField.types";
 import classNames from "classnames";
 import { Control, Controller, FieldValues } from "react-hook-form";
+import { formatIndianNumber, parseCommaNumber } from "@/common/utils";
 
 export interface NumberFieldProps extends Partial<FieldConfig> {
   id: string;
@@ -16,6 +17,9 @@ export interface NumberFieldProps extends Partial<FieldConfig> {
   min?: number;
   max?: number;
   step?: number | string;
+  formatComma?: boolean;
+  formatter?: (value: number | string | undefined) => string;
+  parser?: (displayValue: string | undefined) => number;
 }
 
 export default function NumberField(props: NumberFieldProps) {
@@ -31,6 +35,9 @@ export default function NumberField(props: NumberFieldProps) {
     control,
     addonBefore,
     addonAfter,
+    formatComma = true,
+    formatter,
+    parser,
     ...rest
   } = props;
 
@@ -63,6 +70,8 @@ export default function NumberField(props: NumberFieldProps) {
             placeholder={placeholder}
             disabled={disabled}
             size="middle"
+            formatter={formatter ?? (formatComma ? formatIndianNumber : undefined)}
+            parser={parser ?? (formatComma ? parseCommaNumber : undefined)}
             {...field}
             onChange={handleChange}
             {...rest}

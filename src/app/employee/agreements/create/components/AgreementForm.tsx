@@ -9,6 +9,7 @@ import {
 } from "@ant-design/icons";
 import { useFormContext } from "react-hook-form";
 import api from "@/common/utils/api";
+import { formatIndianNumber, parseCommaNumber } from "@/common/utils";
 import LabelField from "@/common/form/LabelField";
 import InputField from "@/common/form/InputField";
 import PhoneField from "@/common/form/PhoneField";
@@ -415,10 +416,8 @@ export default function AgreementForm({
                         )
                       }
                       className="w-full h-9 rounded-md"
-                      formatter={(val) =>
-                        val ? `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : ""
-                      }
-                      parser={(val) => val?.replace(/,/g, "") as any}
+                      formatter={(val) => formatIndianNumber(val)}
+                      parser={(val) => parseCommaNumber(val) as any}
                     />
                   </td>
                   <td className="py-2.5 px-3.5 text-center w-14">

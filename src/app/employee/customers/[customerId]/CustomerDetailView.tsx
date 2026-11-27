@@ -4,11 +4,12 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFetch } from "@/hooks/useFetch";
 import api from "@/common/utils/api";
+import { formatIndianNumber, parseCommaNumber } from "@/common/utils";
 import LoadingSpinner from "@/common/basic/LoadingSpinner";
 import ButtonField from "@/common/basic/ButtonField";
 import DynamicHeader from "@/common/dynamic/DynamicHeader";
 import { ErrorApi } from "@/common/ui/ErrorApi";
-import { Tag, Tabs, Dropdown, MenuProps } from "antd";
+import { Tag, Tabs, Dropdown, MenuProps, InputNumber } from "antd";
 import {
   ArrowLeftOutlined,
   BankOutlined,
@@ -690,12 +691,14 @@ export default function CustomerDetailView({ customerId }: { customerId?: string
 
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">Approved Settlement / OTS (₹)</label>
-                <input
-                  type="number"
+                <InputNumber
                   value={loanForm.settlementApproved}
-                  onChange={(e) => setLoanForm({ ...loanForm, settlementApproved: Number(e.target.value) })}
-                  placeholder="e.g. 120000"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs focus:outline-hidden focus:border-primary font-semibold text-emerald-700"
+                  onChange={(val) => setLoanForm({ ...loanForm, settlementApproved: Number(val) || 0 })}
+                  placeholder="e.g. 1,20,000"
+                  min={0}
+                  className="w-full"
+                  formatter={(val) => formatIndianNumber(val)}
+                  parser={(val) => parseCommaNumber(val) as any}
                 />
               </div>
             </div>
