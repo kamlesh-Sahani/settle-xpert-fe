@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { App } from "antd";
+import { App, InputNumber } from "antd";
 import { useForm } from "react-hook-form";
 import {
   ArrowLeftOutlined,
@@ -10,7 +10,9 @@ import {
   DownloadOutlined,
   ExclamationCircleOutlined,
   InboxOutlined,
+  TeamOutlined,
 } from "@ant-design/icons";
+import { usePermission } from "@/components/auth/PermissionGuard";
 import ExcelIcon from "@/common/icons/ExcelIcon";
 import DynamicModal from "@/common/dynamic/DynamicModal";
 import ButtonField from "@/common/basic/ButtonField";
@@ -113,7 +115,20 @@ interface BulkLeadImportModalProps {
   onSuccess?: () => void;
 }
 
-type StepType = "upload" | "map" | "preview" | "summary";
+interface EmployeeOption {
+  key: string;
+  value: string;
+  email?: string;
+}
+
+type StepType = "upload" | "map" | "preview" | "assign" | "summary";
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 function formatINR(amount?: number): string {
   return amount ? `₹${amount.toLocaleString("en-IN")}` : "—";
@@ -126,6 +141,7 @@ export default function BulkLeadImportModal({
 }: BulkLeadImportModalProps) {
   const { message } = App.useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const canAssign = usePermission("lead:assign");
 
   const { control, setValue, reset } = useForm<Record<string, any>>({});
 
@@ -137,6 +153,10 @@ export default function BulkLeadImportModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [isLoadingEmployees, setIsLoadingEmployees] = useState(false);
+  const [employeesError, setEmployeesError] = useState<string | null>(null);
+  const [assignments, setAssignments] = useState<Record<string, number>>({});
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [summaryTab, setSummaryTab] = useState<"created" | "skipped">("created");
 
@@ -397,15 +417,74 @@ export default function BulkLeadImportModal({
     }
   };
 
+  const totalValidLeads = validationResult?.validCount || 0;
+
+  const totalAssignedLeads = useMemo(
+    () => Object.values(assignments).reduce((sum, count) => sum + (Number(count) || 0), 0),
+    [assignments]
+  );
+
+  const remainingUnassignedLeads = Math.max(0, totalValidLeads - totalAssignedLeads);
+  const isOverAllocated = totalAssignedLeads > totalValidLeads;
+
+  const fetchEmployeesForAssignment = async () => {
+    if (employees.length > 0) return;
+    setIsLoadingEmployees(true);
+    setEmployeesError(null);
+    try {
+      const res = await api.get("/api/v1/emp/options", { params: { limit: 200 } });
+      const list = Array.isArray(res?.data?.data) ? res.data.data : [];
+      setEmployees(list);
+    } catch (err) {
+      setEmployeesError(responseError(err));
+    } finally {
+      setIsLoadingEmployees(false);
+    }
+  };
+
+  const handleGoToAssignStep = () => {
+    if (!validationResult || validationResult.validCount === 0) {
+      message.warning("No valid leads available to import.");
+      return;
+    }
+    setCurrentStep("assign");
+    fetchEmployeesForAssignment();
+  };
+
+  const handleAutoDistribute = () => {
+    if (employees.length === 0 || totalValidLeads === 0) return;
+    const base = Math.floor(totalValidLeads / employees.length);
+    const remainder = totalValidLeads % employees.length;
+    const next: Record<string, number> = {};
+    employees.forEach((emp, idx) => {
+      next[emp.key] = base + (idx < remainder ? 1 : 0);
+    });
+    setAssignments(next);
+  };
+
   const handleConfirmImport = async () => {
     if (!validationResult || validationResult.validCount === 0) {
       message.warning("No valid leads available to import.");
       return;
     }
+    if (canAssign && isOverAllocated) {
+      message.error("Assigned leads cannot exceed total valid leads.");
+      return;
+    }
+
+    const assignedQueue: string[] = [];
+    if (canAssign) {
+      employees.forEach((emp) => {
+        const count = Number(assignments[emp.key]) || 0;
+        for (let i = 0; i < count; i++) {
+          assignedQueue.push(emp.key);
+        }
+      });
+    }
 
     const validLeads = validationResult.validatedLeads
       .filter((l) => l.isValid)
-      .map((l) => ({
+      .map((l, idx) => ({
         fullName: l.fullName,
         phone: l.phone,
         email: l.email,
@@ -424,6 +503,7 @@ export default function BulkLeadImportModal({
         monthlyIncome: l.monthlyIncome,
         monthlyEmi: l.monthlyEmi,
         harassment: l.harassment,
+        ...(canAssign && assignedQueue[idx] ? { assignedTo: assignedQueue[idx] } : {}),
       }));
 
     setIsSubmitting(true);
@@ -451,6 +531,8 @@ export default function BulkLeadImportModal({
     setRawRows([]);
     setColumnMapping({});
     setValidationResult(null);
+    setAssignments({});
+    setEmployeesError(null);
     setImportSummary(null);
     setSummaryTab("created");
     reset();
@@ -622,7 +704,75 @@ export default function BulkLeadImportModal({
     };
   }, [validationResult]);
 
-  // ─── Step 4: Summary Tables ──────────────────────────────────────────
+  // ─── Step 4: Assign Leads Table ──────────────────────────────────────
+  const assignColumns: TableColumnType[] = [
+    { id: "employee", title: "Employee Name", width: 420 },
+    { id: "leadCount", title: "Number of Leads", width: 220 },
+  ];
+
+  const assignTableData: TableDataType = useMemo(() => {
+    const rows: TableRowType[] = employees.map((emp) => {
+      const currentCount = Number(assignments[emp.key]) || 0;
+      const maxAllowed = currentCount + remainingUnassignedLeads;
+
+      return {
+        employee: [
+          {
+            type: "CUSTOM",
+            render: () => (
+              <div className="flex items-center gap-2.5 py-0.5">
+                <div className="w-7 h-7 rounded-full bg-primary/10 text-primary text-[11px] font-semibold flex items-center justify-center shrink-0">
+                  {getInitials(emp.value)}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-800 truncate">{emp.value}</div>
+                  {emp.email && (
+                    <div className="text-[11px] text-slate-400 truncate">{emp.email}</div>
+                  )}
+                </div>
+              </div>
+            ),
+          },
+        ],
+        leadCount: [
+          {
+            type: "CUSTOM",
+            render: () => (
+              <div className="flex items-center gap-2">
+                <InputNumber
+                  min={0}
+                  max={maxAllowed}
+                  precision={0}
+                  value={currentCount}
+                  onChange={(val) => {
+                    const parsed = Math.max(0, Math.min(maxAllowed, Number(val) || 0));
+                    setAssignments((prev) => ({ ...prev, [emp.key]: parsed }));
+                  }}
+                  className="w-28 text-xs"
+                  size="small"
+                />
+                <span className="text-[11px] text-slate-400">leads</span>
+              </div>
+            ),
+          },
+        ],
+      };
+    });
+
+    return {
+      columns: assignColumns,
+      rows,
+      features: { search: false, sort: false },
+      isPaginated: false,
+      pageNumber: 1,
+      totalPages: 1,
+      pageSize: 200,
+      totalRows: rows.length,
+      count: rows.length,
+    };
+  }, [employees, assignments, remainingUnassignedLeads]);
+
+  // ─── Step 5: Summary Tables ──────────────────────────────────────────
   const createdColumns: TableColumnType[] = [
     { id: "row", title: "#", width: 60 },
     { id: "name", title: "Borrower Name", width: 180 },
@@ -750,14 +900,14 @@ export default function BulkLeadImportModal({
           <div className="flex items-center gap-2">
             <span
               className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold ${
-                currentStep === "preview" || currentStep === "summary"
+                currentStep === "preview" || currentStep === "assign" || currentStep === "summary"
                   ? "bg-emerald-100 text-emerald-700"
                   : currentStep === "map"
                   ? "bg-primary text-white"
                   : "bg-slate-100 text-slate-400"
               }`}
             >
-              {currentStep === "preview" || currentStep === "summary" ? (
+              {currentStep === "preview" || currentStep === "assign" || currentStep === "summary" ? (
                 <CheckCircleOutlined />
               ) : (
                 "2"
@@ -777,14 +927,18 @@ export default function BulkLeadImportModal({
           <div className="flex items-center gap-2">
             <span
               className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold ${
-                currentStep === "summary"
+                currentStep === "assign" || currentStep === "summary"
                   ? "bg-emerald-100 text-emerald-700"
                   : currentStep === "preview"
                   ? "bg-primary text-white"
                   : "bg-slate-100 text-slate-400"
               }`}
             >
-              {currentStep === "summary" ? <CheckCircleOutlined /> : "3"}
+              {currentStep === "assign" || currentStep === "summary" ? (
+                <CheckCircleOutlined />
+              ) : (
+                "3"
+              )}
             </span>
             <span
               className={`text-xs font-medium ${
@@ -794,6 +948,33 @@ export default function BulkLeadImportModal({
               Preview & Validate
             </span>
           </div>
+
+          {canAssign && (
+            <>
+              <div className="h-[1px] flex-1 bg-slate-200 mx-3" />
+
+              <div className="flex items-center gap-2">
+                <span
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold ${
+                    currentStep === "summary"
+                      ? "bg-emerald-100 text-emerald-700"
+                      : currentStep === "assign"
+                      ? "bg-primary text-white"
+                      : "bg-slate-100 text-slate-400"
+                  }`}
+                >
+                  {currentStep === "summary" ? <CheckCircleOutlined /> : "4"}
+                </span>
+                <span
+                  className={`text-xs font-medium ${
+                    currentStep === "assign" ? "text-slate-900 font-semibold" : "text-slate-500"
+                  }`}
+                >
+                  Assign Leads
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Step 1: File Upload */}
@@ -946,14 +1127,108 @@ export default function BulkLeadImportModal({
               >
                 Back to Mapping
               </ButtonField>
+              {canAssign ? (
+                <ButtonField
+                  type="primary"
+                  onClick={handleGoToAssignStep}
+                  disabled={!validationResult || validationResult.validCount === 0}
+                  icon={<ArrowRightOutlined />}
+                  className="bg-primary text-white"
+                >
+                  Next: Assign Leads ({validationResult?.validCount || 0})
+                </ButtonField>
+              ) : (
+                <ButtonField
+                  type="primary"
+                  onClick={handleConfirmImport}
+                  loading={isSubmitting}
+                  disabled={!validationResult || validationResult.validCount === 0}
+                  className="bg-primary text-white"
+                >
+                  Import {validationResult?.validCount || 0} Leads
+                </ButtonField>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Step 4: Assign Leads */}
+        {currentStep === "assign" && canAssign && (
+          <div className="flex flex-col flex-1 min-h-0 gap-3">
+            <div className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-lg flex-wrap gap-2 text-xs shrink-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                  <TeamOutlined className="text-primary" />
+                  Total Valid Leads: {totalValidLeads}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+                  Assigned: {totalAssignedLeads}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700 font-semibold">
+                  Unassigned: {remainingUnassignedLeads}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {totalAssignedLeads > 0 && (
+                  <ButtonField
+                    type="default"
+                    size="small"
+                    onClick={() => setAssignments({})}
+                    disabled={isSubmitting}
+                    className="text-xs text-slate-600"
+                  >
+                    Clear
+                  </ButtonField>
+                )}
+                <ButtonField
+                  type="default"
+                  size="small"
+                  onClick={handleAutoDistribute}
+                  disabled={isSubmitting || employees.length === 0 || totalValidLeads === 0}
+                  className="text-xs font-medium text-primary border-primary/40 bg-primary/5 hover:bg-primary/10"
+                >
+                  Auto-Distribute Evenly
+                </ButtonField>
+              </div>
+            </div>
+
+            {employeesError ? (
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-between text-xs text-rose-800">
+                <span>{employeesError}</span>
+                <ButtonField size="small" onClick={fetchEmployeesForAssignment}>
+                  Retry
+                </ButtonField>
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 w-full border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+                <StaticTable
+                  filterKey="bulk-leads-assign"
+                  staticData={assignTableData}
+                  loading={isLoadingEmployees}
+                />
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100 shrink-0">
+              <ButtonField
+                type="default"
+                onClick={() => setCurrentStep("preview")}
+                disabled={isSubmitting}
+                icon={<ArrowLeftOutlined />}
+              >
+                Back to Preview
+              </ButtonField>
               <ButtonField
                 type="primary"
                 onClick={handleConfirmImport}
                 loading={isSubmitting}
-                disabled={!validationResult || validationResult.validCount === 0}
+                disabled={!validationResult || validationResult.validCount === 0 || isOverAllocated}
                 className="bg-primary text-white"
               >
-                Import {validationResult?.validCount || 0} Leads
+                {totalAssignedLeads > 0
+                  ? `Import & Assign ${totalValidLeads} Leads`
+                  : `Import ${totalValidLeads} Unassigned Leads`}
               </ButtonField>
             </div>
           </div>
