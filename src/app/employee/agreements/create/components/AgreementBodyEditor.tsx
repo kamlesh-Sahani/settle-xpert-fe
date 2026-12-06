@@ -88,7 +88,10 @@ export default function AgreementBodyEditor({
   const disabled = disabledProp || !canUpdateTemplate;
   const [isVariablesOpen, setIsVariablesOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [isHtmlMode, setIsHtmlMode] = useState(false);
+  const hasCustomHtml = /<(table|img)\b|style\s*=/i.test(value);
+  const [isHtmlMode, setIsHtmlMode] = useState(() =>
+    /<(table|img)\b|style\s*=/i.test(value)
+  );
   const [showUpdateConfirm, setShowUpdateConfirm] = useState(false);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const triggerWrapperRef = useRef<HTMLSpanElement | null>(null);
@@ -508,6 +511,11 @@ export default function AgreementBodyEditor({
         </div>
 
         {/* Rich Text / Raw HTML Canvas */}
+        {hasCustomHtml && !isHtmlMode && (
+          <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-800">
+            This template uses custom HTML tables, images, or inline styles. Editing in Visual mode will strip unsupported markup—use <strong>HTML</strong> mode to edit safely.
+          </div>
+        )}
         <div
           className={classNames(
             "overflow-y-auto bg-white transition-all duration-200",
