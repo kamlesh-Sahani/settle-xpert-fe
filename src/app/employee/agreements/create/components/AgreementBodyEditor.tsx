@@ -37,6 +37,7 @@ import DynamicConfirmationModal from "@/common/dynamic/DynamicConfirmationModal"
 import { usePermission } from "@/components/auth/PermissionGuard";
 import {
   AGREEMENT_FOOTER_PLACEHOLDERS,
+  AGREEMENT_HEADER_PLACEHOLDERS,
   AGREEMENT_PLACEHOLDERS,
 } from "../agreement.utils";
 
@@ -59,6 +60,7 @@ interface AgreementBodyEditorProps {
   description?: string;
   compact?: boolean;
   isFooter?: boolean;
+  sectionType?: "header" | "body" | "footer";
 }
 
 export default function AgreementBodyEditor({
@@ -73,10 +75,15 @@ export default function AgreementBodyEditor({
   description,
   compact = false,
   isFooter = false,
+  sectionType,
 }: AgreementBodyEditorProps) {
-  const placeholders = isFooter
-    ? AGREEMENT_FOOTER_PLACEHOLDERS
-    : AGREEMENT_PLACEHOLDERS;
+  const resolvedSectionType = sectionType ?? (isFooter ? "footer" : "body");
+  const placeholders =
+    resolvedSectionType === "header"
+      ? AGREEMENT_HEADER_PLACEHOLDERS
+      : resolvedSectionType === "footer"
+        ? AGREEMENT_FOOTER_PLACEHOLDERS
+        : AGREEMENT_PLACEHOLDERS;
   const canUpdateTemplate = usePermission("agreement:template_update");
   const disabled = disabledProp || !canUpdateTemplate;
   const [isVariablesOpen, setIsVariablesOpen] = useState(false);
@@ -546,7 +553,7 @@ export default function AgreementBodyEditor({
             onUpdateTemplate();
           }}
           title={`Update ${title}?`}
-          message={`This will overwrite the saved ${isFooter ? "footer" : "body"} template used for all future agreements. Are you sure you want to continue?`}
+          message={`This will overwrite the saved ${resolvedSectionType} template used for all future agreements. Are you sure you want to continue?`}
           confirmText="Update Template"
           cancelText="Cancel"
         />

@@ -37,14 +37,17 @@ interface AgreementFormProps {
   leadInitialValue?: { key: string; value: string } | null;
   lenders: AgreementLenderRow[];
   setLenders: React.Dispatch<React.SetStateAction<AgreementLenderRow[]>>;
+  agreementHeader: string;
+  setAgreementHeader: React.Dispatch<React.SetStateAction<string>>;
+  defaultHeaderTemplate: string;
   agreementBody: string;
   setAgreementBody: React.Dispatch<React.SetStateAction<string>>;
   defaultBodyTemplate: string;
   agreementFooter: string;
   setAgreementFooter: React.Dispatch<React.SetStateAction<string>>;
   defaultFooterTemplate: string;
-  onUpdateTemplate: (field: "body" | "footer") => void;
-  updatingTemplateField: "body" | "footer" | null;
+  onUpdateTemplate: (field: "header" | "body" | "footer") => void;
+  updatingTemplateField: "header" | "body" | "footer" | null;
   isTemplateLoaded: boolean;
 }
 
@@ -55,6 +58,9 @@ export default function AgreementForm({
   leadInitialValue = null,
   lenders,
   setLenders,
+  agreementHeader,
+  setAgreementHeader,
+  defaultHeaderTemplate,
   agreementBody,
   setAgreementBody,
   defaultBodyTemplate,
@@ -557,9 +563,26 @@ export default function AgreementForm({
         </div>
       </section>
 
-      {/* Section 5: Agreement Body */}
+      {/* Section 5: Agreement Header */}
+      <AgreementBodyEditor
+        key={isTemplateLoaded ? "header-loaded" : "header-loading"}
+        title="Agreement Header"
+        description="Shown at the top of every page in the generated PDF"
+        compact
+        sectionType="header"
+        value={agreementHeader}
+        onChange={setAgreementHeader}
+        onReset={() => setAgreementHeader(defaultHeaderTemplate)}
+        isDefault={agreementHeader === defaultHeaderTemplate}
+        onUpdateTemplate={() => onUpdateTemplate("header")}
+        updatingTemplate={updatingTemplateField === "header"}
+        disabled={isFormDisabled}
+      />
+
+      {/* Section 6: Agreement Body */}
       <AgreementBodyEditor
         key={isTemplateLoaded ? "body-loaded" : "body-loading"}
+        sectionType="body"
         value={agreementBody}
         onChange={setAgreementBody}
         onReset={() => setAgreementBody(defaultBodyTemplate)}
@@ -569,13 +592,14 @@ export default function AgreementForm({
         disabled={isFormDisabled}
       />
 
-      {/* Section 6: Agreement Footer */}
+      {/* Section 7: Agreement Footer */}
       <AgreementBodyEditor
         key={isTemplateLoaded ? "footer-loaded" : "footer-loading"}
         title="Agreement Footer"
         description="Shown at the bottom of every page in the generated PDF"
         compact
         isFooter
+        sectionType="footer"
         value={agreementFooter}
         onChange={setAgreementFooter}
         onReset={() => setAgreementFooter(defaultFooterTemplate)}

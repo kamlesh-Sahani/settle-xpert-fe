@@ -230,6 +230,8 @@ export const AGREEMENT_FOOTER_PLACEHOLDERS = [
   ...AGREEMENT_PLACEHOLDERS,
 ] as const;
 
+export const AGREEMENT_HEADER_PLACEHOLDERS = AGREEMENT_FOOTER_PLACEHOLDERS;
+
 const LOAN_TYPE_ALIASES: Record<string, string> = {
   cc: "Credit Card",
   "credit card": "Credit Card",

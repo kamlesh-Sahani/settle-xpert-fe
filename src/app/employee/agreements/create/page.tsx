@@ -48,13 +48,15 @@ function CreateAgreementContent() {
   const [isSaving, setIsSaving] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<SubmitStatusType | null>(null);
   const [lenders, setLenders] = useState<AgreementLenderRow[]>([]);
+  const [defaultHeaderTemplate, setDefaultHeaderTemplate] = useState<string>("");
   const [defaultBodyTemplate, setDefaultBodyTemplate] = useState<string>("");
   const [defaultFooterTemplate, setDefaultFooterTemplate] = useState<string>("");
+  const [agreementHeader, setAgreementHeader] = useState<string>("");
   const [agreementBody, setAgreementBody] = useState<string>("");
   const [agreementFooter, setAgreementFooter] = useState<string>("");
   const [isTemplateLoaded, setIsTemplateLoaded] = useState(false);
   const [updatingTemplateField, setUpdatingTemplateField] = useState<
-    "body" | "footer" | null
+    "header" | "body" | "footer" | null
   >(null);
   const [isLeadInfoReady, setIsLeadInfoReady] = useState(false);
   const [leadInitialValue, setLeadInitialValue] = useState<{
@@ -92,9 +94,9 @@ function CreateAgreementContent() {
     };
   }, []);
 
-  // Load agreement body & footer templates from DB
+  // Load agreement header, body & footer templates from DB
   const { data: templateResponse } = useFetch<{
-    data: { body: string; footer: string };
+    data: { header?: string; body: string; footer: string };
   }>({
     client: api.get,
     url: "/api/v1/agreement/template",
@@ -103,35 +105,49 @@ function CreateAgreementContent() {
   useEffect(() => {
     const raw = templateResponse as any;
     const tpl = raw?.data ?? raw;
-    if (!tpl || (typeof tpl.body !== "string" && typeof tpl.footer !== "string")) {
+    if (
+      !tpl ||
+      (typeof tpl.header !== "string" &&
+        typeof tpl.body !== "string" &&
+        typeof tpl.footer !== "string")
+    ) {
       return;
     }
+    const headerHtml = tpl.header || "";
     const bodyHtml = tpl.body || "";
     const footerHtml = tpl.footer || "";
+    setDefaultHeaderTemplate(headerHtml);
     setDefaultBodyTemplate(bodyHtml);
     setDefaultFooterTemplate(footerHtml);
+    setAgreementHeader(headerHtml);
     setAgreementBody(bodyHtml);
     setAgreementFooter(footerHtml);
     setIsTemplateLoaded(true);
   }, [templateResponse]);
 
-  const handleUpdateTemplate = async (field: "body" | "footer") => {
+  const handleUpdateTemplate = async (field: "header" | "body" | "footer") => {
     setUpdatingTemplateField(field);
     try {
       const bodyPayload =
-        field === "body"
-          ? { body: agreementBody }
-          : { footer: agreementFooter };
+        field === "header"
+          ? { header: agreementHeader }
+          : field === "body"
+            ? { body: agreementBody }
+            : { footer: agreementFooter };
       await api.post("/api/v1/agreement/template/update", bodyPayload);
-      if (field === "body") {
+      if (field === "header") {
+        setDefaultHeaderTemplate(agreementHeader);
+      } else if (field === "body") {
         setDefaultBodyTemplate(agreementBody);
       } else {
         setDefaultFooterTemplate(agreementFooter);
       }
       message.success(
-        field === "body"
-          ? "Agreement body template updated"
-          : "Agreement footer template updated"
+        field === "header"
+          ? "Agreement header template updated"
+          : field === "body"
+            ? "Agreement body template updated"
+            : "Agreement footer template updated"
       );
     } catch (err) {
       message.error(responseError(err));
@@ -279,6 +295,9 @@ function CreateAgreementContent() {
                 leadInitialValue={leadInitialValue}
                 lenders={lenders}
                 setLenders={setLenders}
+                agreementHeader={agreementHeader}
+                setAgreementHeader={setAgreementHeader}
+                defaultHeaderTemplate={defaultHeaderTemplate}
                 agreementBody={agreementBody}
                 setAgreementBody={setAgreementBody}
                 defaultBodyTemplate={defaultBodyTemplate}
